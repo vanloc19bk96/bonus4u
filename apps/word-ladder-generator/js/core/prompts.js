@@ -50,7 +50,7 @@
   }
 
   function about(project) {
-    var a = P.audience(project.plan.audience);
+    var a = P.readers(project.plan);
     return 'You are writing the puzzles of a word ladder puzzle book for ' + a.who + '. The theme of the book: ' + topic(project).guide + '.';
   }
 
@@ -66,7 +66,7 @@
    * letter by letter before they reply.
    */
   function rules(project) {
-    var a = P.audience(project.plan.audience), pl = project.plan, L = [];
+    var a = P.readers(project.plan), pl = project.plan, L = [];
     L.push('Rules for every ladder:');
     L.push('- Use exactly the word length and the number of steps on its PUZZLE line. 3 steps means 4 words in all, the start and end words included; 5 steps means 6 words.');
     L.push('- Each word changes exactly ONE letter of the word before it, and that letter stays in its place. Never add, remove or swap letters.');
@@ -74,6 +74,7 @@
     L.push('- No word appears twice in a ladder, and the start and end words differ in at least two letters.');
     L.push('- START and END words: ' + topic(project).pairs + '. The words between can be any everyday words.');
     L.push('- Make every step count: choose start and end words that cannot be joined in fewer steps when you can, so the ladder has one clear answer.');
+    if (a.young) L.push('- Only words a beginning reader can sound out: short, regular spellings (CAT, HOP, BED), no silent letters or tricky vowel pairs where you can avoid them.');
     if (a.kid) L.push('- Keep it cheerful and safe for children: no weapons, fighting, illness, death, alcohol or scary things.');
     else L.push('- Nothing sad, scary or rude, and no politics.');
     if (pl.clues) L.push('- CLUES: for each word BETWEEN the start and end words, write a short clue on its own line as "WORD: clue". At most 8 words, ' + (a.kid ? 'easy for a child to read, ' : '') + 'and never the word itself or a form of it.');
@@ -118,7 +119,7 @@
     var used = usedPairs(project, todo);
     if (used.length) L.push('- These ladders are already in the book, so do not use the same start and end words: ' + used.join(', ') + '.');
     L.push('');
-    L.push('Before you reply, check every ladder as ' + P.audience(project.plan.audience).reader + ' would: write each word under the one before it and compare them letter by letter. If a step changes more than one letter, a word has the wrong length, or a word is not an everyday word, fix the ladder. Count the steps.');
+    L.push('Before you reply, check every ladder as ' + P.readers(project.plan).reader + ' would: write each word under the one before it and compare them letter by letter. If a step changes more than one letter, a word has the wrong length, or a word is not an everyday word, fix the ladder. Count the steps.');
     L.push('');
     L.push('Reply with one code block in exactly this format, for every ladder (this example shows the format only: do not use its words):');
     L.push('');
@@ -129,7 +130,7 @@
   }
 
   function extrasPrompt(project) {
-    var pl = project.plan, a = P.audience(pl.audience), L = [about(project), '', howItWorks(), ''];
+    var pl = project.plan, a = P.readers(pl), L = [about(project), '', howItWorks(), ''];
     var inside = [];
     if (pl.clues) inside.push('a clue for every word to find');
     if (pl.shade) inside.push('a shaded square that shows which letter changes');
@@ -165,7 +166,7 @@
    * Its reply goes in with "Replace", so a weak ladder can be fixed without starting over.
    */
   function checkPrompt(project, pzs) {
-    var a = P.audience(project.plan.audience);
+    var a = P.readers(project.plan);
     var have = pzs.filter(function (x) { return ((project.puzzles[x.id] || {}).words || []).length; });
     var L = [about(project), '', howItWorks(), ''];
     L.push('Below ' + (have.length > 1 ? 'are ' + have.length + ' ladders' : 'is one ladder') + ' of the book. Check them as a careful puzzle editor for ' + a.who + ' and send them back corrected.');

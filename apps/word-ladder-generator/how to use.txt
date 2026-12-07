@@ -11,10 +11,17 @@ be a real word (COLD, CORD, WORD, WARD, WARM). Lewis Carroll invented the game i
 name "word ladder" is free for anyone to use.
 Then come the hints (the first word of each ladder) and full solutions.
 
-1. The book: who will solve it (adults and seniors, the whole family, or kids 7 to 10), the
-   theme of the book, how many ladders (10 to 500), the title and your pen name.
-   Choosing Kids also sets 3-letter words, the Easy level and the "For kids" theme (you can
-   change them). The prompts then ask for words a 7-year-old can read and spell.
+1. The book: who will solve it, the theme of the book, how many ladders (10 to 500), the title
+   and your pen name. The readers set the words ChatGPT may use, and the right length and level
+   to start from (you can change both in step 2):
+     Adults & seniors, The whole family: 4-letter words, mixed levels.
+     Kids (7 to 10): 3-letter words, Easy, the "For kids" theme, safe subjects only.
+     Young kids (5 to 7): the same, with shaded squares, and words a beginning reader can sound out.
+     English learners: 4-letter words, Easy, common everyday words (no idioms or slang).
+     Other: describe your readers in your own words (for example "adults with early memory
+       loss" or "third graders"); ChatGPT writes for them. Tick "A book for children" when they
+       are children: safe subjects, simple notes and a kids ladder on the cover. Other keeps the
+       length and level you have, so set them for your readers in step 2.
 2. Ladders and pages:
      Word length: 3, 4 or 5 letters, or Mixed (3, 4 and 5 letters in turn).
      Level: Easy (3 steps, 2 words to find), Medium (4 steps, 3 words), Hard (5 steps, 4 words),

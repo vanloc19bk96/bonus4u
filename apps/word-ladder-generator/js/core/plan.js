@@ -27,15 +27,38 @@
     { id: 'custom', title: 'My own theme', sub: 'Type it in the box below', guide: '' }
   ];
 
-  // who: the readers; words: the words they know; reader: who the AI tests the ladders on.
+  /*
+   * who: the readers; words: the words they know; reader: who the AI tests the ladders on; kid: a
+   * book for children (safe subjects, simple notes, kid ladders on the cover); defaults: the length
+   * and level that suit them (step 2 can change both). 'custom' is the buyer's own description.
+   */
   var AUDIENCES = [
     { id: 'adults', label: 'Adults & seniors', who: 'adults and seniors who enjoy a word puzzle', reader: 'a keen puzzle solver', blurb: 'warm and inviting',
       words: 'common words every adult knows', defaults: { level: 'mixed', length: 4 } },
     { id: 'family', label: 'The whole family', who: 'families solving together, from age 10 to grandparents', reader: 'a 10-year-old', blurb: 'warm and inviting',
       words: 'words a 10-year-old knows and can spell', defaults: { level: 'mixed', length: 4 } },
     { id: 'kids', label: 'Kids (7 to 10)', who: 'children aged 7 to 10', reader: 'a 7-year-old', kid: true, blurb: 'fun and inviting, written for the parents and grandparents who buy it',
-      words: 'short, everyday words a 7-year-old can read and spell without help', defaults: { level: 'easy', length: 3 } }
+      words: 'short, everyday words a 7-year-old can read and spell without help', defaults: { level: 'easy', length: 3 } },
+    { id: 'young', label: 'Young kids (5 to 7)', who: 'young children aged 5 to 7 who are learning to read', reader: 'a 6-year-old', kid: true, young: true,
+      blurb: 'fun and inviting, written for the parents and grandparents who buy it',
+      words: 'short, simple words a 6-year-old can sound out and spell, like CAT, DOG, SUN and BED', defaults: { level: 'easy', length: 3, shade: true } },
+    { id: 'esl', label: 'English learners', who: 'teens and adults learning English as a second language', reader: 'an English learner at a lower-intermediate level', blurb: 'clear and encouraging',
+      words: 'common, high-frequency words a learner meets in the first years of English: no idioms, slang, rare words or words with odd spellings', defaults: { level: 'easy', length: 4 } },
+    { id: 'custom', label: 'Other', sub: 'Describe your readers', custom: true, defaults: {} }
   ];
+  var MAX_READERS = 160;   // characters of the buyer's own description
+
+  // The readers of the book: the preset chosen, or one made from the buyer's own description.
+  function readers(plan) {
+    var a = audience(plan.audience);
+    if (!a.custom) return a;
+    var own = String(plan.customAudience || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, ''), kid = !!plan.customKid;
+    if (!own) own = kid ? 'children' : 'adults who enjoy a word puzzle';
+    return {
+      id: 'custom', label: 'Other', custom: true, kid: kid, who: own, reader: 'one of these readers (' + own + ')',
+      words: 'words these readers know and can spell', blurb: kid ? 'fun and inviting, written for the parents and grandparents who buy it' : 'warm and inviting', defaults: {}
+    };
+  }
 
   // steps: letters changed from the top word to the bottom word; steps - 1 words to find.
   var LEVELS = [
@@ -94,6 +117,7 @@
     var a = audience(id);
     plan.audience = a.id;
     Object.assign(plan, a.defaults);
+    a = readers(plan);
     if (a.kid && plan.theme === 'mix') plan.theme = 'kids';
     if (!a.kid && plan.theme === 'kids') plan.theme = 'mix';
     if (plan.clues && CLUE_PER_PAGE.indexOf(plan.perPage) < 0) plan.perPage = 2;
@@ -172,6 +196,9 @@
     var a = project.plan.audience, large = largePrint(project);
     var ideas;
     if (a === 'kids') ideas = ['Word Ladder Puzzles for Kids', 'Word Ladders for Kids Ages 7 to 10', 'My First Word Ladders'];
+    else if (a === 'young') ideas = ['My First Word Ladders', 'Word Ladders for Kids Ages 5 to 7', 'Easy Word Ladder Puzzles for Kids'];
+    else if (a === 'esl') ideas = ['Word Ladder Puzzles for English Learners', 'English Word Ladders: Spelling Practice One Letter at a Time', 'ESL Word Ladder Puzzles'];
+    else if (a === 'custom') ideas = ['Word Ladder Puzzles', 'One Letter at a Time: Word Ladder Puzzles', 'The Big Book of Word Ladders'];
     else if (a === 'family') ideas = ['Word Ladder Puzzles for the Whole Family', 'One Letter at a Time: Word Ladder Puzzles', 'The Big Book of Word Ladders'];
     else ideas = [(large ? 'Large Print ' : '') + 'Word Ladder Puzzles for Adults', 'One Letter at a Time: Word Ladder Puzzles', 'The Big Book of Word Ladders'];
     if (project.plan.theme === 'faith') ideas.unshift('Bible Word Ladder Puzzles');
@@ -208,7 +235,7 @@
       v: 1,
       seed: CX.util.randomSeed(),
       book: { title: '', subtitle: '', author: '', trim: '8.5x11', paper: 'white', print: 'xl' },
-      plan: { count: 100, theme: 'mix', customTheme: '', audience: 'adults', length: 4, level: 'mixed', perPage: 4, stars: true, shade: false, clues: false, hints: true, log: true },
+      plan: { count: 100, theme: 'mix', customTheme: '', audience: 'adults', customAudience: '', customKid: false, length: 4, level: 'mixed', perPage: 4, stars: true, shade: false, clues: false, hints: true, log: true },
       puzzles: {},           // puzzle id -> { words: [top to bottom], clues: [one per word to find] }
       ai: { welcome: [], closing: [], blurb: '' },
       cover: { design: 'ladder', palette: '' }
@@ -235,7 +262,8 @@
     if (pl.length !== 'mixed') pl.length = LENGTHS.indexOf(+pl.length) >= 0 ? +pl.length : 4;
     pl.audience = audience(pl.audience).id;
     pl.theme = theme(pl.theme).id;
-    ['stars', 'shade', 'clues', 'hints', 'log'].forEach(function (k) { pl[k] = !!pl[k]; });
+    ['stars', 'shade', 'clues', 'hints', 'log', 'customKid'].forEach(function (k) { pl[k] = !!pl[k]; });
+    pl.customAudience = typeof pl.customAudience === 'string' ? pl.customAudience.slice(0, MAX_READERS) : '';
     pl.perPage = (pl.clues ? CLUE_PER_PAGE : PER_PAGE).indexOf(+pl.perPage) >= 0 ? +pl.perPage : pl.clues ? 2 : 4;
     if (typeof pl.customTheme !== 'string') pl.customTheme = '';
     out.puzzles = {};
@@ -257,7 +285,7 @@
     THEMES: THEMES, AUDIENCES: AUDIENCES, LEVELS: LEVELS, LENGTHS: LENGTHS, PER_PAGE: PER_PAGE, CLUE_PER_PAGE: CLUE_PER_PAGE,
     COUNTS: COUNTS, MIN_COUNT: MIN_COUNT, MAX_COUNT: MAX_COUNT, SHAPES: SHAPES, EXAMPLES: EXAMPLES, CLUES: CLUES,
     shape: shape, cluesFor: cluesFor, example: example, overlap: overlap, pairKey: pairKey, largePrint: largePrint,
-    theme: theme, audience: audience, setAudience: setAudience, level: level, validCount: validCount,
+    theme: theme, audience: audience, readers: readers, MAX_READERS: MAX_READERS, setAudience: setAudience, level: level, validCount: validCount,
     puzzles: puzzles, levelOf: levelOf, lengthOf: lengthOf, spec: spec, bookShape: bookShape, lengthText: lengthText,
     titleIdeas: titleIdeas, subtitleIdea: subtitleIdea, bookTitle: bookTitle, bookSubtitle: bookSubtitle, bookCount: bookCount, countText: countText,
     newProject: newProject, normalize: normalize, puzzle: puzzle, emptyPuzzle: emptyPuzzle, cleanWord: cleanWord

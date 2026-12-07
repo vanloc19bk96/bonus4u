@@ -54,13 +54,25 @@
     var p = state.p, pl = p.plan, b = p.book;
     var out = [h('p', { class: 'lead' }, 'Who is the book for, what is it about and how many word ladders does it hold?')];
     out.push(h('div', { class: 'field' }, [h('div', { class: 'field-label' }, 'Who will solve it?'), h('div', { class: 'cards' }, P.AUDIENCES.map(function (a) {
-      return radio('aud', a.label, null, pl.audience === a.id, function () { P.setAudience(pl, a.id); changed(true); });
+      return radio('aud', a.label, a.sub || null, pl.audience === a.id, function () { P.setAudience(pl, a.id); changed(true); });
     }))]));
+    if (pl.audience === 'custom') {
+      var who = h('textarea', { class: 'textarea short', id: 'fReaders', rows: 2, maxlength: P.MAX_READERS, placeholder: 'For example: adults with early memory loss, teens aged 13 to 16, or third graders' });
+      who.value = pl.customAudience;
+      who.addEventListener('input', function () { pl.customAudience = who.value; changed(); });
+      out.push(field('Your readers', who, 'ChatGPT is asked for words these readers know and can spell. Set the word length and level for them in step 2.', 'fReaders'));
+      out.push(check('A book for children', 'Safe, cheerful subjects only, simple welcome and closing notes, and a kids ladder on the cover', pl.customKid, function (v) {
+        pl.customKid = v;
+        if (v && pl.theme === 'mix') pl.theme = 'kids';
+        if (!v && pl.theme === 'kids') pl.theme = 'mix';
+        changed(true);
+      }));
+    }
     var custom = h('textarea', { class: 'textarea short', id: 'fCustom', rows: 2, maxlength: 300, placeholder: 'For example: life by the sea, with boats, fish, waves and sand' });
     custom.value = pl.customTheme;
     custom.addEventListener('input', function () { pl.customTheme = custom.value; changed(); });
     out.push(field('Theme of the book', select('fTheme', P.THEMES.map(function (t) { return { v: t.id, t: t.title + ' – ' + t.sub }; }), pl.theme, function (v) { pl.theme = v; changed(true); }),
-      'ChatGPT picks the start and end words of every ladder inside this theme.' + (P.audience(pl.audience).kid ? ' For kids, it is asked for words a 7-year-old can read and spell.' : ''), 'fTheme'));
+      'ChatGPT picks the start and end words of every ladder inside this theme.' + (P.readers(pl).kid ? ' For children, it is asked for words they can read and spell, and safe subjects only.' : ''), 'fTheme'));
     if (pl.theme === 'custom') out.push(field('Your theme', custom, 'ChatGPT picks the start and end words of every ladder from it.', 'fCustom'));
     var other = state.otherCount || P.COUNTS.indexOf(pl.count) === -1;
     out.push(h('div', { class: 'field' }, [h('div', { class: 'field-label' }, 'How many ladders?'), h('div', { class: 'cards' }, P.COUNTS.map(function (n) {
@@ -152,7 +164,7 @@
   // A rough page count for a finished book: a stand-in puzzle in every slot, laid out for real.
   var estimate = { key: '', pages: 0 };
   function estimatePages() {
-    var b = state.p.book, pl = state.p.plan, key = JSON.stringify([b.trim, b.print, b.paper, pl.count, pl.perPage, pl.level, pl.length, pl.clues, pl.shade, pl.hints, pl.log, pl.audience, state.p.ai.welcome.length]);
+    var b = state.p.book, pl = state.p.plan, key = JSON.stringify([b.trim, b.print, b.paper, pl.count, pl.perPage, pl.level, pl.length, pl.clues, pl.shade, pl.hints, pl.log, pl.audience, pl.customKid, state.p.ai.welcome.length]);
     if (estimate.key === key) return estimate.pages;
     var p = U.clone(state.p);
     P.puzzles(p).forEach(function (x) {
@@ -478,7 +490,7 @@
       palBtns[0].el.firstChild.setAttribute('style', 'background:' + mine.bg + ';box-shadow:inset -9px 0 0 ' + mine.title);
     }
     function showDesigns() {
-      var pl = p.plan, key = JSON.stringify([b.title, b.subtitle, b.author, b.trim, b.print, b.paper, P.bookCount(p), pl.level, pl.length, pl.clues, pl.shade, pl.hints, pl.audience, state.printPages, p.seed]);
+      var pl = p.plan, key = JSON.stringify([b.title, b.subtitle, b.author, b.trim, b.print, b.paper, P.bookCount(p), pl.level, pl.length, pl.clues, pl.shade, pl.hints, pl.audience, pl.customKid, state.printPages, p.seed]);
       var copy = null;
       btns.forEach(function (x) {
         x.el.hidden = group !== 'all' && x.d.group !== group;
@@ -566,7 +578,7 @@
 
   // ---------- steps ----------
   var STEPS = [
-    { n: 1, title: 'The book', body: body1, chip: function (p) { return { t: p.plan.count + ' ladders · ' + P.audience(p.plan.audience).label, ok: !!p.book.author.trim() }; } },
+    { n: 1, title: 'The book', body: body1, chip: function (p) { return { t: p.plan.count + ' ladders · ' + P.readers(p.plan).label, ok: !!p.book.author.trim() }; } },
     { n: 2, title: 'Ladders and pages', body: body2, chip: function (p) { return { t: (p.plan.length === 'mixed' ? '3–5' : p.plan.length) + ' letters · ' + (p.plan.level === 'mixed' ? 'Mixed' : P.level(p.plan.level).label) + ' · ' + CX.kdp.trim(p.book.trim).label, ok: true }; } },
     { n: 3, title: 'Write the ladders with ChatGPT', body: body3, chip: function (p) { var l = CX.prompts.list(p), d = l.filter(function (x) { return x.done; }).length; return { t: d + ' of ' + l.length + ' prompts', ok: d === l.length }; } },
     { n: 4, title: 'Check and download', body: body4, chip: function (p) { var it = CX.checklist.run(p, { pages: { length: state.printPages } }), bad = it.filter(function (x) { return !x.ok; }).length; return { t: bad ? bad + ' to fix' : 'Ready', ok: !bad }; } }

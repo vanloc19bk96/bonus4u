@@ -244,6 +244,42 @@ function clash(pg) {
     ok(!/safe for children/.test(a) && /every adult knows/.test(a), 'adults');
   });
 
+  await test('prompts: young kids, English learners and the buyer\'s own readers', () => {
+    const p = P.newProject();
+    P.setAudience(p.plan, 'young');
+    eq([p.plan.theme, p.plan.level, p.plan.length, p.plan.shade], ['kids', 'easy', 3, true]);
+    let t = CX.prompts.text(p, CX.prompts.list(p)[0]);
+    ok(/aged 5 to 7/.test(t) && /sound out/.test(t) && /safe for children/.test(t), 'young kids');
+    P.setAudience(p.plan, 'esl');
+    eq([p.plan.theme, p.plan.level, p.plan.length], ['mix', 'easy', 4]);
+    t = CX.prompts.text(p, CX.prompts.list(p)[0]);
+    ok(/learning English as a second language/.test(t) && /no idioms, slang/.test(t) && !/safe for children/.test(t), 'English learners');
+    ok(/English Learners/.test(P.titleIdeas(p)[0]));
+    // Other: the buyer's words go into the prompt; the settings they had stay as they were
+    p.plan.level = 'hard'; p.plan.length = 5;
+    P.setAudience(p.plan, 'custom');
+    eq([p.plan.level, p.plan.length], ['hard', 5], 'Other keeps the length and level');
+    p.plan.customAudience = '  adults with early memory loss.  ';
+    t = CX.prompts.text(p, CX.prompts.list(p)[0]);
+    ok(/word ladder puzzle book for adults with early memory loss\. /.test(t) && /check every ladder as one of these readers \(adults with early memory loss\)/.test(t), t.slice(0, 300));
+    ok(!/safe for children/.test(t) && !P.readers(p.plan).kid);
+    p.plan.customKid = true;
+    ok(/safe for children/.test(CX.prompts.text(p, CX.prompts.list(p)[0])) && P.readers(p.plan).kid, 'a book for children');
+    p.plan.customAudience = '';
+    ok(/puzzle book for children\./.test(CX.prompts.text(p, CX.prompts.list(p)[0])), 'an empty description still reads well');
+    // the project file keeps them, and a hand-edited one is repaired
+    const back = P.normalize(JSON.parse(JSON.stringify(p)));
+    eq([back.plan.audience, back.plan.customKid, back.plan.customAudience], ['custom', true, '']);
+    eq(P.normalize({ plan: { audience: 'custom', customAudience: 'x'.repeat(500), customKid: 'yes' } }).plan.customAudience.length, P.MAX_READERS);
+    // every reader lays out, with the kids ladder on the cover for children
+    ['young', 'esl', 'custom'].forEach((a) => {
+      const q = fullProject((x) => { P.setAudience(x.plan, a); x.plan.customAudience = 'teens aged 13 to 16'; }, 40);
+      const book = CX.layout.layoutBook(q, {});
+      book.pages.forEach((pg) => { checkPage(pg); ok(!clash(pg), a + ' ' + clash(pg)); });
+      eq(CX.coverFronts.ladderWords({ project: q, kid: P.readers(q.plan).kid })[0].length, a === 'young' ? 3 : 4, a + ' cover ladder');
+    });
+  });
+
   await test('prompts: copying again asks only for what is missing, says what went wrong, lists used ladders, and checks', () => {
     const p = fullProject((x) => { x.plan.level = 'medium'; }, 40);
     p.puzzles.p3.words[2] = 'ZZZZ';

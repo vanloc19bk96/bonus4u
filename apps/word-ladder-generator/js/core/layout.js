@@ -336,7 +336,7 @@
   function footH(S) { return S.small * 1.6; }
 
   function instructions(project) {
-    var pl = project.plan, kid = P.audience(pl.audience).kid;
+    var pl = project.plan, kid = P.readers(pl).kid;
     return [
       kid ? 'Change one letter on each step to go from the top word to the bottom word. Every step must be a real word.'
         : 'Change one letter on each row to turn the top word into the bottom word. Every row must be a real word.',
@@ -538,7 +538,7 @@
   }
 
   function howPage(L) {
-    var p = L.project, S = L.S, pl = p.plan, refs = L.refs, kid = P.audience(pl.audience).kid;
+    var p = L.project, S = L.S, pl = p.plan, refs = L.refs, kid = P.readers(pl).kid;
     L.page('how', 'How to Play', 'How to play');
     L.pg.items.length = 0; L.y = L.pg.y0;
     L.heading('', 'Welcome to Word Ladders');

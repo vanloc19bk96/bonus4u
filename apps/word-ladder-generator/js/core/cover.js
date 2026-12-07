@@ -356,7 +356,7 @@
     f.cx = f.x + f.w / 2;
     var w = {
       title: P.bookTitle(project), sub: P.bookSubtitle(project), author: (project.book.author || '').trim(),
-      count: P.bookCount(project), large: P.largePrint(project), kid: !!P.audience(project.plan.audience).kid,
+      count: P.bookCount(project), large: P.largePrint(project), kid: !!P.readers(project.plan).kid,
       project: project
     };
     var lay = CX.coverFronts[tpl.layout] || CX.coverFronts.ladder;
