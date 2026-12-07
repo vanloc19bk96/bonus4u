@@ -20,28 +20,6 @@
       "description": "Milestone birthday trivia books (50th to 100th), with questions written by any AI chat."
     },
     {
-      "slug": "brainy-kids-prompt-vault",
-      "title": "Brainy Kids Prompt Vault",
-      "description": "Browse, search and copy the Brainy Kids prompt library."
-    },
-    {
-      "slug": "coaster-empire",
-      "title": "Coaster Empire",
-      "description": "Two tools for planning and choosing coaster designs.",
-      "tools": [
-        {
-          "path": "launch-calendar",
-          "title": "365-Day Coaster Launch Calendar",
-          "description": "Find the dates and events worth launching coasters for."
-        },
-        {
-          "path": "niche-profit-scanner",
-          "title": "Coaster Niche Profit Scanner",
-          "description": "Filter coaster niches and copy their keywords, tags and SEO text."
-        }
-      ]
-    },
-    {
       "slug": "color-by-line-generator",
       "title": "Color By Line Generator",
       "description": "Whole Color By Line coloring books for KDP: colored-outline pages, color guide and print-ready PDF."
@@ -155,18 +133,6 @@
       "slug": "samurai-sudoku",
       "title": "Samurai Sudoku Prints",
       "description": "Samurai sudoku paperback interiors, ready for KDP."
-    },
-    {
-      "slug": "school-posters-empire",
-      "title": "Worksheet Companion Studio",
-      "entry": "worksheet-companion-studio/index.html",
-      "description": "Turn any school topic into a print-ready 7-page lesson packet PDF."
-    },
-    {
-      "slug": "shigai-listing-launchpad",
-      "title": "Shigai Listing Launchpad",
-      "entry": "launchpad.html",
-      "description": "Build Amazon listings for Shigai puzzle books."
     },
     {
       "slug": "slitherlink-puzzle-prints",
