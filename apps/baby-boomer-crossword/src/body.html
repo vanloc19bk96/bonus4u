@@ -29,15 +29,14 @@
             <div class="chips ideas" id="themeIdeas"></div>
           </div>
 
-          <div class="row">
-            <div class="field" style="flex:1">
-              <label for="puzzleCount">Number of puzzles</label>
-              <input class="input" id="puzzleCount" type="number" min="3" max="300" step="1" inputmode="numeric">
-            </div>
-            <div class="field" style="flex:1">
-              <span class="field-label" id="levelLabel">Clues</span>
-              <div class="chips" role="group" aria-labelledby="levelLabel" id="levelChips" style="margin-top:4px"></div>
-            </div>
+          <div class="field">
+            <span class="field-label" id="levelLabel">Clues</span>
+            <div class="chips" role="group" aria-labelledby="levelLabel" id="levelChips" style="margin-top:4px"></div>
+          </div>
+
+          <div class="field">
+            <label for="puzzleCount">Number of puzzles</label>
+            <input class="input narrow" id="puzzleCount" type="number" min="3" max="300" step="1" inputmode="numeric">
           </div>
           <p class="derived" id="pageEstimate"></p>
 

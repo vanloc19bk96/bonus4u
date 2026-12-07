@@ -31,6 +31,10 @@ const AUDIENCES = {
 const LEVELS = {
   easy: { label: 'Easy', text: 'Easy: plain, friendly definitions the reader solves without looking anything up' },
   medium: { label: 'Medium', text: 'Medium: still fair and plain, but not the first definition that comes to mind' },
+  hard: {
+    label: 'Hard',
+    text: 'Hard: fair but indirect: less obvious definitions, light trivia and references to the era that make the reader think (still no cryptic wordplay)',
+  },
 };
 
 const THEME_IDEAS = [
