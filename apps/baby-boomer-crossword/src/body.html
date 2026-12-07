@@ -1,215 +1,190 @@
-<div class="app">
-  <aside class="left-panel">
-    <h1>Crossword Interior</h1>
-    <p class="tagline">KDP-ready puzzle book generator · offline · single file</p>
+<noscript><p class="noscript">This app needs JavaScript. Please allow scripts for this page and reload it.</p></noscript>
+<div class="app" id="app" aria-busy="true">
+  <aside class="sidebar" aria-label="Book steps">
+    <header class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="14" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="14" width="8" height="8" fill="currentColor"/><rect x="20" y="14" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="28" y="14" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="6" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="22" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="30" width="8" height="5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="28" y="22" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <div>
+        <h1>Baby Boomer Crossword</h1>
+        <p class="brand-sub">Large-print crossword books for Amazon KDP</p>
+      </div>
+    </header>
 
-    <section class="section">
-      <div class="section-label">Book Settings</div>
+    <ol class="steps" id="steps">
+      <li class="step open" id="step1">
+        <button type="button" class="step-head" aria-expanded="true" aria-controls="body1">
+          <span class="step-num">1</span><span class="step-title">The book</span><span class="chip todo" id="chip1"></span>
+        </button>
+        <div class="step-body" id="body1">
+          <p class="lead">Who the book is for and what it is about. ChatGPT writes the puzzles from this in step 2.</p>
 
-      <label for="trimSize">Trim size</label>
-      <select id="trimSize"></select>
+          <div class="field">
+            <span class="field-label" id="audLabel">Who will solve it?</span>
+            <div class="cards" role="radiogroup" aria-labelledby="audLabel" id="audienceCards"></div>
+          </div>
 
-      <label class="check"><input id="bleed" type="checkbox" /> Bleed</label>
+          <div class="field">
+            <label for="theme">Book theme</label>
+            <input class="input" id="theme" type="text" maxlength="90" autocomplete="off">
+            <p class="hint">Every puzzle gets its own sub-theme inside this one. Or click an idea:</p>
+            <div class="chips ideas" id="themeIdeas"></div>
+          </div>
 
-      <label for="puzzleTitleFormat">Puzzle title format</label>
-      <input id="puzzleTitleFormat" type="text" value="Puzzle {n}" />
+          <div class="row">
+            <div class="field" style="flex:1">
+              <label for="puzzleCount">Number of puzzles</label>
+              <input class="input" id="puzzleCount" type="number" min="3" max="300" step="1" inputmode="numeric">
+            </div>
+            <div class="field" style="flex:1">
+              <span class="field-label" id="levelLabel">Clues</span>
+              <div class="chips" role="group" aria-labelledby="levelLabel" id="levelChips" style="margin-top:4px"></div>
+            </div>
+          </div>
+          <p class="derived" id="pageEstimate"></p>
 
-      <label class="check"><input id="answerKey" type="checkbox" checked /> Include answer key</label>
-      <div class="row">
-        <div>
-          <label for="answersPerPage">Answer keys per page</label>
-          <select id="answersPerPage">
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="4" selected>4</option>
-          </select>
+          <h3 class="sub-head">Pages</h3>
+          <div class="field">
+            <label for="trimSize">Trim size</label>
+            <select class="input" id="trimSize"></select>
+            <p class="hint">8.5 × 11 in gives the biggest large-print grids.</p>
+          </div>
+
+          <div class="field">
+            <label for="bookTitle">Book title</label>
+            <input class="input" id="bookTitle" type="text" maxlength="90" autocomplete="off" placeholder="For example: Baby Boomer Crosswords, Volume 1">
+            <p class="hint">Names the PDF file and goes on the title page.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="titlePage"> <span>Title page<small>Page 1 shows the book title.</small></span></label>
+
+          <div class="field" style="margin-top:14px">
+            <label for="puzzleTitleFormat">Puzzle heading</label>
+            <input class="input" id="puzzleTitleFormat" type="text" maxlength="80" value="Puzzle {n}: {title}" aria-describedby="titleFormatHint">
+            <p class="hint" id="titleFormatHint">{n} is the puzzle number, {title} the puzzle's sub-theme. Puzzles without a title just show the number.</p>
+          </div>
+
+          <label class="check"><input type="checkbox" id="answerKey" checked> <span>Answer key at the back<small>Filled-in grids, in puzzle order.</small></span></label>
+          <div class="field answers-per" id="answersPerField" style="margin-top:10px">
+            <span class="field-label" id="answersPerLabel">Answer grids per page</span>
+            <div class="chips" role="group" aria-labelledby="answersPerLabel" id="answersPer">
+              <button type="button" class="chip-btn" data-per="1" aria-pressed="false">1, largest</button>
+              <button type="button" class="chip-btn" data-per="2" aria-pressed="false">2</button>
+              <button type="button" class="chip-btn" data-per="4" aria-pressed="true">4</button>
+            </div>
+          </div>
+
+          <details class="advanced">
+            <summary>Print options <span class="summary-note" id="printNote"></span></summary>
+            <label class="check"><input type="checkbox" id="pageNumbers" checked> <span>Page numbers</span></label>
+            <label class="check"><input type="checkbox" id="bleed"> <span>Bleed<small>Only if you add pictures that run to the edge of the page.</small></span></label>
+          </details>
+
+          <button type="button" class="btn btn-primary next-step" data-open="2">Next: write the puzzles &rarr;</button>
         </div>
-        <div>
-          <label class="check" style="margin-top:28px"><input id="pageNumbers" type="checkbox" checked /> Page numbers</label>
+      </li>
+
+      <li class="step" id="step2">
+        <button type="button" class="step-head" aria-expanded="false" aria-controls="body2">
+          <span class="step-num">2</span><span class="step-title">Write the puzzles with ChatGPT</span><span class="chip todo" id="chip2"></span>
+        </button>
+        <div class="step-body" id="body2" hidden></div>
+      </li>
+
+      <li class="step" id="step3">
+        <button type="button" class="step-head" aria-expanded="false" aria-controls="body3">
+          <span class="step-num">3</span><span class="step-title">Puzzles</span><span class="chip todo" id="chip3"></span>
+        </button>
+        <div class="step-body" id="body3" hidden>
+          <p class="lead">Every puzzle in the book. Click one to look at it and change its words or clues: one answer per line as <b>WORD | Clue</b>.</p>
+
+          <ul class="puzzles" id="puzzleList" aria-label="Puzzles"></ul>
+          <div class="actions first">
+            <button type="button" class="btn small" id="btnAddPuzzle">+ Add a puzzle by hand</button>
+            <button type="button" class="btn small" id="btnGenerateAll" title="Arrange every puzzle in a new grid. Words and clues stay the same.">New layouts for all</button>
+          </div>
+
+          <section class="editor" id="editor" aria-labelledby="edHeading">
+            <div class="editor-head">
+              <h3 id="edHeading">Puzzle 1</h3>
+              <div class="editor-tools">
+                <button type="button" class="mini" id="btnRegen" title="Arrange the same words in a new grid">New layout</button>
+                <button type="button" class="mini" id="btnDuplicate">Duplicate</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="edTitle">Title</label>
+              <input class="input" id="edTitle" type="text" maxlength="80" autocomplete="off" placeholder="For example: Drive-In Movies">
+            </div>
+            <div class="field">
+              <label for="edWords">Words and clues</label>
+              <textarea class="textarea words" id="edWords" spellcheck="false" wrap="off" placeholder="MUSTANG | Ford pony car introduced in 1964&#10;JUKEBOX | Coin-fed music machine in every diner"></textarea>
+              <p class="hint">Lines starting with # are skipped. The grid updates a moment after you stop typing.</p>
+            </div>
+            <div class="word-status" id="edStatus" aria-live="polite"></div>
+          </section>
+
+          <button type="button" class="btn btn-primary next-step" data-open="4">Next: check and download &rarr;</button>
         </div>
-      </div>
-    </section>
+      </li>
 
-    <section class="section">
-      <div class="section-label">Puzzles</div>
-      <div class="actions" style="margin-bottom:10px">
-        <button type="button" id="btnPromptHelper">📋 Prompt helper</button>
-      </div>
-      <div id="puzzleList"></div>
-      <div class="actions" style="margin-top:10px">
-        <button type="button" id="btnAddPuzzle">+ Add Puzzle</button>
-        <button type="button" id="btnGenerateAll" class="primary">Generate All</button>
-      </div>
-      <div class="progress" id="progress">
-        <div>Generating… <span id="progressText">0%</span></div>
-        <div class="progress-bar"><span id="progressBar"></span></div>
-      </div>
-    </section>
+      <li class="step" id="step4">
+        <button type="button" class="step-head" aria-expanded="false" aria-controls="body4">
+          <span class="step-num">4</span><span class="step-title">Check and download</span><span class="chip todo" id="chip4"></span>
+        </button>
+        <div class="step-body" id="body4" hidden>
+          <p class="derived" id="bookFacts"></p>
+          <ul class="checklist" id="checklist"></ul>
+          <div id="notes"></div>
+          <button type="button" class="btn btn-primary block" id="btnDownload2">Download book PDF</button>
+          <div class="download-progress" id="dlProgress" hidden>
+            <div class="progress"><span id="dlBar"></span></div>
+            <p class="progress-label" id="dlLabel"></p>
+          </div>
+          <p class="hint center">Upload this PDF as the manuscript (paperback interior) on KDP.</p>
+        </div>
+      </li>
+    </ol>
 
-    <section class="section">
-      <div class="section-label">Actions</div>
-      <div class="actions">
-        <button type="button" id="btnDownload" class="primary">Download PDF</button>
-        <button type="button" id="btnExportJson">Export JSON</button>
-        <button type="button" id="btnImportJson">Import JSON</button>
-        <input id="importFile" type="file" accept="application/json,.json" hidden />
-      </div>
-    </section>
-
-    <section class="section" style="border-bottom:0">
-      <div class="section-label">Validation</div>
-      <ul class="validation-list" id="validationList"></ul>
-    </section>
+    <footer class="project-bar">
+      <button type="button" class="btn-quiet" id="btnExport" title="Saves everything to a file you can open later or on another computer">Save project file</button>
+      <button type="button" class="btn-quiet" id="btnImport">Open project file</button>
+      <button type="button" class="btn-quiet danger-text" id="btnStartOver">Start over</button>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </footer>
   </aside>
 
-  <main class="right-panel">
-    <div class="preview-wrap">
-      <div class="preview-toolbar">
-        <button type="button" id="btnPrev">◀</button>
-        <span>Page</span>
-        <input id="pageInput" type="number" min="1" value="1" />
-        <span>/ <span id="pageTotal">0</span></span>
-        <button type="button" id="btnNext">▶</button>
-        <label class="check" style="margin:0"><input id="showMargins" type="checkbox" /> Show margins</label>
-        <button type="button" id="btnFit">Fit</button>
+  <main class="viewer" aria-label="Book preview">
+    <div class="toolbar" role="toolbar" aria-label="Preview controls">
+      <label class="nav-label"><span class="sr-only">Jump to</span>
+        <select id="navSelect" aria-label="Jump to a part of the book"></select>
+      </label>
+      <div class="tool-group">
+        <button type="button" class="icon-btn" id="btnPrev" aria-label="Previous pages" title="Previous pages (Page Up)">&#8249;</button>
+        <span class="page-indicator" id="pageIndicator" aria-live="polite"></span>
+        <button type="button" class="icon-btn" id="btnNext" aria-label="Next pages" title="Next pages (Page Down)">&#8250;</button>
       </div>
-      <div class="page-frame fit" id="pageFrame"></div>
+      <div class="tool-group">
+        <button type="button" class="icon-btn" id="btnZoomOut" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+        <button type="button" class="zoom-value" id="btnZoomFit" title="Fit to window">100%</button>
+        <button type="button" class="icon-btn" id="btnZoomIn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      </div>
+      <div class="tool-group toggles">
+        <label class="toggle" title="Shows the KDP safe area and the inside (gutter) margin"><input type="checkbox" id="tglMargins"> <span>Show margins</span></label>
+      </div>
+      <div class="tool-end">
+        <span class="busy" id="busy" hidden>Building grids&hellip;</span>
+        <button type="button" class="btn btn-primary btn-download" id="btnDownload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="btnDownloadLabel">Download book PDF</span></button>
+      </div>
     </div>
+    <div class="spreads" id="spreads" tabindex="0" aria-label="Book pages, two-page spreads"></div>
   </main>
 </div>
 
-<div class="modal-backdrop" id="promptModal">
-  <div class="modal">
-    <h2>Prompt helper</h2>
-    <p class="hint">Copy prompts to ChatGPT/Claude — no API, works offline. Paste whole output blocks; do not split fields by hand.</p>
-    <div class="tabs">
-      <button type="button" class="active" data-tab="0">0 — Find a topic</button>
-      <button type="button" data-tab="1">1 — Sub-topics</button>
-      <button type="button" data-tab="2">2 — Word list</button>
-    </div>
-
-    <div id="promptTab0">
-      <label>Audience preset</label>
-      <select id="p0AudiencePreset"></select>
-      <div id="p0AudienceCustom" class="custom-field" hidden>
-        <label>AUDIENCE <span class="hint">(custom)</span></label>
-        <input id="p0Audience" type="text" placeholder="Describe your target reader…" />
-      </div>
-      <label>NUM_TOPICS</label>
-      <input id="p0Num" type="number" value="10" min="1" max="50" />
-    </div>
-
-    <div id="promptTab1" hidden>
-      <label>TOPIC BLOCK <span class="hint">(paste whole 3-line block; only TOPIC: is required)</span></label>
-      <textarea id="p1TopicBlock" class="prompt-paste" rows="4" placeholder="TOPIC: …
-WHY: …
-KEYWORDS: …"></textarea>
-      <label>NUM_PUZZLES</label>
-      <input id="p1Num" type="number" value="50" min="1" max="200" />
-    </div>
-
-    <div id="promptTab2" hidden>
-      <label>TOPIC BLOCK</label>
-      <textarea id="p2TopicBlock" class="prompt-paste" rows="4" placeholder="TOPIC: …
-WHY: …
-KEYWORDS: …"></textarea>
-      <label>SUBTOPICS <span class="hint">(full list from PROMPT 1 — run 5–10 per pass)</span></label>
-      <textarea id="p2Subtopics" class="prompt-paste" rows="6" placeholder="SUBTOPIC: Classic Cars of the 1950s
-SUBTOPIC: Drive-In Movies and Soda Fountains
-…"></textarea>
-      <p class="hint" id="p2SubCount">No subtopics yet</p>
-      <div class="row">
-        <div><label>NUM_WORDS</label><input id="p2Num" type="number" value="16" min="3" max="40" /></div>
-        <div><label>MIN_LEN</label><input id="p2Min" type="number" value="3" min="3" max="20" /></div>
-      </div>
-      <div class="row">
-        <div><label>MAX_LEN</label><input id="p2Max" type="number" value="8" min="3" max="20" /></div>
-        <div>
-          <label>DIFFICULTY</label>
-          <select id="p2Diff">
-            <option selected>Easy</option>
-            <option>Medium</option>
-            <option>Hard</option>
-          </select>
-        </div>
-      </div>
-      <label>CLUE_MAX_CHARS</label>
-      <input id="p2ClueMax" type="number" value="55" min="20" max="120" />
-      <p class="hint">Tip: paste 5–10 SUBTOPIC lines, generate, Add, then repeat until you have ~50 puzzles.</p>
-    </div>
-
-    <label style="margin-top:12px">Filled prompt</label>
-    <textarea id="promptOut" class="prompt-out" readonly></textarea>
-    <div class="actions" style="margin-top:8px">
-      <button type="button" id="btnCopyPrompt" class="primary">Copy prompt</button>
-    </div>
-
-    <hr class="prompt-divider" />
-
-    <div id="promptPaste0">
-      <label>Paste result here <span class="hint">(PROMPT 0 output)</span></label>
-      <textarea id="p0Paste" class="prompt-paste" rows="6" placeholder="TOPIC: …
-WHY: …
-KEYWORDS: …
-
-TOPIC: …
-…"></textarea>
-      <label>Choose a topic block <span class="hint">(fills TOPIC BLOCK on tabs 1 &amp; 2)</span></label>
-      <select id="p0BlockSelect">
-        <option value="">— paste result first —</option>
-      </select>
-      <div class="actions" style="margin-top:10px">
-        <button type="button" id="btnSkipTopic">Skip — I already have a topic</button>
-        <button type="button" id="btnNextFrom0">Next →</button>
-      </div>
-    </div>
-
-    <div id="promptPaste1" hidden>
-      <label>Paste result here <span class="hint">(PROMPT 1 output → fills SUBTOPICS on tab 2)</span></label>
-      <textarea id="p1Paste" class="prompt-paste" rows="6" placeholder="SUBTOPIC: …
-SUBTOPIC: …
-…"></textarea>
-      <p class="hint" id="p1SubCount">No SUBTOPIC: lines found</p>
-      <div class="actions" style="margin-top:10px">
-        <button type="button" id="btnNextFrom1">Next →</button>
-      </div>
-    </div>
-
-    <div id="promptPaste2" hidden>
-      <label>Paste result here <span class="hint">(PROMPT 2 output — multi-puzzle WORD | CLUE)</span></label>
-      <textarea id="p2Paste" class="prompt-paste" rows="8" placeholder="PUZZLE: Classic Cars of the 1950s
-CHEVY | Bowtie-badged carmaker of the era
-FINS | Tail styling that grew every model year
-
-PUZZLE: Drive-In Movies and Soda Fountains
-JUKEBOX | Coin-fed music machine in every diner
-…"></textarea>
-      <div id="bulkPreview" class="bulk-preview" hidden>
-        <div class="bulk-preview-head">Preview — tick puzzles to add</div>
-        <div id="bulkPreviewList" class="bulk-preview-list"></div>
-        <p class="hint" id="bulkPreviewWarn"></p>
-        <div class="bulk-actions">
-          <select id="bulkImportMode" title="Import mode">
-            <option value="append" selected>Append to existing</option>
-            <option value="replace">Replace all</option>
-          </select>
-          <button type="button" id="btnAddBulkPuzzles" class="primary" disabled>+ Add 0 puzzles</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="actions" style="margin-top:14px">
-      <button type="button" id="btnClosePrompt">Close</button>
-    </div>
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="modal-actions" id="modalActions"></div>
   </div>
 </div>
 
-<div id="toast" class="toast" hidden></div>
-
-<div id="busyOverlay" class="busy-overlay" hidden>
-  <div class="busy-card">
-    <div class="busy-title">Working…</div>
-    <div id="busyText" class="busy-text">Generating puzzles</div>
-    <div class="progress-bar busy-bar"><span id="busyBar"></span></div>
-  </div>
-</div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastText"></span><button type="button" class="toast-action" id="toastAction" hidden></button></div>
+<div class="loading" id="loading">Sharpening the pencils&hellip;</div>

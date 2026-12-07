@@ -1,22 +1,28 @@
 'use strict';
 
-const {
-  TRIM_SIZES,
-  DEFAULT_SETTINGS,
-  gutterForPageCount,
-} = require('./constants');
+/*
+ * Baby Boomer Crossword: the app shell, laid out like the other Bonus4U makers.
+ * Sidebar steps (1 The book · 2 Write the puzzles with ChatGPT · 3 Puzzles ·
+ * 4 Check and download) and a preview of
+ * two-page spreads drawn from the same page layout as the PDF.
+ */
 
-const LARGE_PRINT_CELL_IN = 0.45;
-const { parseWordList, parsePrompt2Blocks } = require('./parser');
+const { TRIM_SIZES, DEFAULT_SETTINGS, DEFAULT_TITLE_FORMAT, gutterForPageCount } = require('./constants');
+const { parseWordList, parsePrompt2Blocks, parsePuzzleHead } = require('./parser');
+const PR = require('./prompts');
 const { generatePuzzle } = require('./crossword');
-const { buildPagePlan, computeMaxGrid } = require('./layout');
+const { buildPagePlan, computeMaxGrid, boardForPuzzle, puzzleTitle } = require('./layout');
 const { validateState } = require('./validate');
 const { renderPageSvg } = require('./render-preview');
-const { exportPdf } = require('./render-pdf');
+const { exportPdf, fileBaseName } = require('./render-pdf');
 const { runSelfTest } = require('./selftest');
+const { hasFonts } = require('./typeset');
 
-const SAMPLE_RAW = `# Baby Boomer sample — packs cleanly on large-print pages
-RADIO | Kitchen companion before TV dinners
+const LARGE_PRINT_CELL_IN = 0.45;
+const STORAGE_KEY = 'bbcw:project:v1';
+const REGEN_DELAY_MS = 700;
+
+const SAMPLE_RAW = `RADIO | Kitchen companion before TV dinners
 BEATLES | British band that sparked Beatlemania
 MUSTANG | Ford pony car introduced in 1964
 TRANSISTOR | Tiny device that powered pocket radios
@@ -37,66 +43,100 @@ function uid() {
 }
 
 function randomSeed() {
-  return ((Math.random() * 0xffffffff) >>> 0) || 1;
+  return (Math.random() * 0xffffffff) >>> 0 || 1;
 }
 
-const state = {
-  version: 1,
-  settings: {
-    ...DEFAULT_SETTINGS,
-    trim: { ...DEFAULT_SETTINGS.trim },
-    seed: randomSeed(),
-  },
-  puzzles: [
-    {
-      id: uid(),
-      title: 'Nostalgia Starter',
-      raw: SAMPLE_RAW,
-      entries: [],
-      result: null,
-    },
-  ],
-};
+// The sample shows what a page looks like; ChatGPT's first reply replaces it.
+function samplePuzzle() {
+  return { id: uid(), title: 'Nostalgia Starter', raw: SAMPLE_RAW, entries: [], result: null, sample: true };
+}
+
+/** Puzzles that count as written (the untouched sample does not). */
+function realPuzzles() {
+  return state.puzzles.filter((p) => !p.sample && p.entries && p.entries.length >= 3);
+}
+
+function freshSettings() {
+  return { ...DEFAULT_SETTINGS, trim: { ...DEFAULT_SETTINGS.trim }, seed: randomSeed() };
+}
+
+const state = { version: 2, settings: freshSettings(), puzzles: [samplePuzzle()] };
 
 let plan = null;
-let currentPage = 1;
-let fitMode = true;
+let validation = null;
+let openStepNo = 1;
+let selId = state.puzzles[0].id;
+let boardOpts = { gutter: gutterForPageCount(24), pageCount: 24 };
+let busy = false;
+const regenTimers = new Map();
+
+/* ================= helpers ================= */
 
 function $(id) {
   return document.getElementById(id);
 }
 
-function estimatePageCountForGutter() {
-  if (plan && plan.pageCount) return plan.pageCount;
-  // Rough upper bound before first layout: puzzle pages + answer pages
-  const n = Math.max(1, state.puzzles.length);
-  const answers = state.settings.answerKey
-    ? Math.ceil(n / (state.settings.answersPerPage || 4))
-    : 0;
-  return Math.max(24, n + answers);
+function h(tag, attrs, children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of [].concat(children == null ? [] : children)) {
+    if (c == null || c === false) continue;
+    el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return el;
 }
 
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function debounce(fn, ms) {
+  let t = null;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+}
+
+function yieldToUi() {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+function isTyping(el) {
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
+/* ================= settings ================= */
+
 function applyAutoMaxGrid() {
-  const pageCount = estimatePageCountForGutter();
-  const gutter = gutterForPageCount(pageCount);
-  state.settings.maxGrid = computeMaxGrid(state.settings, { gutter, pageCount });
-  syncMaxLenFromGrid();
+  const pageCount = plan && plan.pageCount ? plan.pageCount : Math.max(24, Math.round(state.puzzles.length * 1.3));
+  boardOpts = { gutter: gutterForPageCount(pageCount), pageCount };
+  state.settings.maxGrid = computeMaxGrid(state.settings, boardOpts);
 }
 
 function readSettingsFromForm() {
-  const trimId = $('trimSize').value;
-  const trim = TRIM_SIZES.find((t) => t.id === trimId) || TRIM_SIZES[5];
+  const trim = TRIM_SIZES.find((t) => t.id === $('trimSize').value) || TRIM_SIZES[5];
+  const per = document.querySelector('#answersPer [aria-pressed="true"]');
+  const count = Math.round(Number($('puzzleCount').value));
   state.settings = {
-    bookTitle: '',
+    ...state.settings,
+    theme: $('theme').value.trim(),
+    puzzleCount: Number.isFinite(count) && count >= 3 ? Math.min(300, count) : DEFAULT_SETTINGS.puzzleCount,
+    bookTitle: $('bookTitle').value.trim(),
+    titlePage: $('titlePage').checked,
     trim: { w: trim.w, h: trim.h },
     bleed: $('bleed').checked,
-    maxGrid: state.settings.maxGrid || DEFAULT_SETTINGS.maxGrid,
     cellSize: LARGE_PRINT_CELL_IN,
-    puzzleTitleFormat: $('puzzleTitleFormat').value || 'Puzzle {n}',
+    puzzleTitleFormat: $('puzzleTitleFormat').value.trim() || DEFAULT_TITLE_FORMAT,
     cluesColumns: 2,
     cluesPlacement: 'same',
     answerKey: $('answerKey').checked,
-    answersPerPage: Number($('answersPerPage').value),
+    answersPerPage: per ? Number(per.dataset.per) : 4,
     pageNumbers: $('pageNumbers').checked,
     seed: state.settings.seed || randomSeed(),
     filledBlocks: false,
@@ -104,21 +144,99 @@ function readSettingsFromForm() {
   applyAutoMaxGrid();
 }
 
+function setAnswersPer(n) {
+  document.querySelectorAll('#answersPer [data-per]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.per) === n));
+  });
+}
+
 function writeSettingsToForm() {
   const s = state.settings;
   const trim =
-    TRIM_SIZES.find(
-      (t) => Math.abs(t.w - s.trim.w) < 0.01 && Math.abs(t.h - s.trim.h) < 0.01
-    ) || TRIM_SIZES[5];
+    TRIM_SIZES.find((t) => Math.abs(t.w - s.trim.w) < 0.01 && Math.abs(t.h - s.trim.h) < 0.01) || TRIM_SIZES[5];
   $('trimSize').value = trim.id;
+  $('theme').value = s.theme || '';
+  $('puzzleCount').value = String(s.puzzleCount || DEFAULT_SETTINGS.puzzleCount);
+  renderAudienceCards();
+  renderLevelChips();
+  $('bookTitle').value = s.bookTitle || '';
+  $('titlePage').checked = !!s.titlePage;
   $('bleed').checked = !!s.bleed;
   s.cellSize = LARGE_PRINT_CELL_IN;
-  $('puzzleTitleFormat').value = s.puzzleTitleFormat || 'Puzzle {n}';
-  $('answerKey').checked = !!s.answerKey;
-  $('answersPerPage').value = String(s.answersPerPage);
+  $('puzzleTitleFormat').value = s.puzzleTitleFormat || DEFAULT_TITLE_FORMAT;
+  $('answerKey').checked = s.answerKey !== false;
+  setAnswersPer(s.answersPerPage || 4);
   $('pageNumbers').checked = s.pageNumbers !== false;
+  syncAnswerFields();
   applyAutoMaxGrid();
 }
+
+function syncAnswerFields() {
+  $('answersPerField').hidden = !$('answerKey').checked;
+  const bits = [];
+  if (!$('pageNumbers').checked) bits.push('no page numbers');
+  if ($('bleed').checked) bits.push('bleed');
+  $('printNote').textContent = bits.length ? bits.join(' · ') : 'page numbers, no bleed';
+}
+
+/* ================= persistence ================= */
+
+function serializableState() {
+  return {
+    version: state.version,
+    settings: state.settings,
+    puzzles: state.puzzles.map((p) => ({
+      id: p.id,
+      title: p.title || '',
+      raw: p.raw || '',
+      seed: p.seed || null,
+      sample: p.sample ? true : undefined,
+      result: p.result || null,
+    })),
+  };
+}
+
+function loadProjectData(data) {
+  if (!data || !data.settings || !Array.isArray(data.puzzles)) throw new Error('this is not a crossword project file');
+  state.version = 2;
+  state.settings = {
+    ...DEFAULT_SETTINGS,
+    ...data.settings,
+    trim: { ...DEFAULT_SETTINGS.trim, ...(data.settings.trim || {}) },
+  };
+  state.puzzles = data.puzzles.map((p) => ({
+    id: p.id || uid(),
+    title: p.title || '',
+    raw: p.raw || '',
+    seed: p.seed || null,
+    sample: !!p.sample,
+    entries: [],
+    result: p.result && Array.isArray(p.result.grid) ? p.result : null,
+  }));
+  if (!state.puzzles.length) state.puzzles.push(samplePuzzle());
+  selId = state.puzzles[0].id;
+}
+
+const autosave = debounce(() => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializableState()));
+  } catch (e) {
+    /* storage full or blocked: the project can still be saved as a file */
+  }
+}, 800);
+
+function restoreAutosave() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    loadProjectData(JSON.parse(raw));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* ================= puzzles ================= */
 
 function parsePuzzle(puzzle) {
   const parsed = parseWordList(puzzle.raw, state.settings.maxGrid);
@@ -127,993 +245,1188 @@ function parsePuzzle(puzzle) {
   return parsed;
 }
 
-function statusLine(puzzle) {
-  const parsed = puzzle.entries ? puzzle.entries.length : 0;
-  if (!puzzle.result) {
-    return `${parsed} words parsed · not generated`;
-  }
-  const r = puzzle.result;
-  return `${parsed} words parsed · ${r.placed.length} placed · ${r.unplaced.length} skipped · grid ${r.rows}×${r.cols}`;
+function generateOne(puzzle, seed) {
+  parsePuzzle(puzzle);
+  puzzle.seed = seed || puzzle.seed || randomSeed();
+  puzzle.pending = false;
+  puzzle.result =
+    puzzle.entries.length >= 3
+      ? generatePuzzle(puzzle, boardForPuzzle(state.settings, puzzle.entries, boardOpts), puzzle.seed, 0).result
+      : null;
+}
+
+function indexOfId(id) {
+  return state.puzzles.findIndex((p) => p.id === id);
+}
+
+function selected() {
+  return state.puzzles[indexOfId(selId)] || state.puzzles[0];
+}
+
+function rowStatus(p) {
+  const n = p.entries ? p.entries.length : 0;
+  if (p.pending) return { cls: '', text: 'Updating…' };
+  if (n < 3) return { cls: 'bad', text: n ? `${plural(n, 'word')}, needs 3` : 'No words yet' };
+  if (!p.result) return { cls: '', text: plural(n, 'word') };
+  const left = p.result.unplaced.length;
+  if (left) return { cls: 'warn', text: `${p.result.placed.length} of ${n} words fit` };
+  return { cls: 'ok', text: `${plural(n, 'word')} · ${p.result.rows} × ${p.result.cols}` };
 }
 
 function renderPuzzleList() {
-  const host = $('puzzleList');
-  host.innerHTML = '';
-  state.puzzles.forEach((puzzle, index) => {
-    parsePuzzle(puzzle);
-    const card = document.createElement('div');
-    card.className = 'puzzle-card' + (puzzle.collapsed ? ' collapsed' : '');
-    card.dataset.id = puzzle.id;
-    card.innerHTML = `
-      <div class="puzzle-head">
-        <strong>Puzzle ${index + 1}</strong>
-        <input type="text" class="title-input" placeholder="Title (optional)" value="${escapeAttr(puzzle.title || '')}" />
-        <button type="button" class="icon-btn btn-collapse" title="Collapse">${puzzle.collapsed ? '⌄' : '⌃'}</button>
-        <div class="menu">
-          <button type="button" class="icon-btn btn-menu">⋮</button>
-          <div class="menu-pop">
-            <button type="button" data-act="dup">Duplicate</button>
-            <button type="button" data-act="up">Move up</button>
-            <button type="button" data-act="down">Move down</button>
-            <button type="button" data-act="del">Delete</button>
-          </div>
-        </div>
-      </div>
-      <div class="puzzle-body">
-        <textarea class="raw-input" spellcheck="false">${escapeHtml(puzzle.raw || '')}</textarea>
-        <div class="puzzle-status">${escapeHtml(statusLine(puzzle))}</div>
-        <div class="actions" style="margin-top:8px">
-          <button type="button" class="btn-regen">Regenerate</button>
-        </div>
-      </div>
-    `;
-    host.appendChild(card);
-
-    card.querySelector('.title-input').addEventListener('change', (e) => {
-      puzzle.title = e.target.value;
-      refreshPlanAndPreview();
-    });
-    card.querySelector('.raw-input').addEventListener('input', (e) => {
-      puzzle.raw = e.target.value;
-      puzzle.result = null;
-      parsePuzzle(puzzle);
-      card.querySelector('.puzzle-status').textContent = statusLine(puzzle);
-      refreshPlanAndPreview();
-    });
-    card.querySelector('.btn-collapse').addEventListener('click', () => {
-      puzzle.collapsed = !puzzle.collapsed;
-      renderPuzzleList();
-    });
-    card.querySelector('.btn-regen').addEventListener('click', () => {
-      regenerateOne(index);
-    });
-    const menu = card.querySelector('.menu');
-    card.querySelector('.btn-menu').addEventListener('click', (e) => {
-      e.stopPropagation();
-      document.querySelectorAll('.menu.open').forEach((m) => {
-        if (m !== menu) m.classList.remove('open');
-      });
-      menu.classList.toggle('open');
-    });
-    menu.querySelectorAll('[data-act]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        menuAction(btn.dataset.act, index);
-        menu.classList.remove('open');
-      });
-    });
-  });
-}
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function escapeAttr(s) {
-  return escapeHtml(s).replace(/"/g, '&quot;');
-}
-
-function menuAction(act, index) {
-  if (act === 'dup') {
-    const src = state.puzzles[index];
-    state.puzzles.splice(index + 1, 0, {
-      id: uid(),
-      title: src.title,
-      raw: src.raw,
-      entries: [],
-      result: null,
-    });
-  } else if (act === 'up' && index > 0) {
-    const t = state.puzzles[index - 1];
-    state.puzzles[index - 1] = state.puzzles[index];
-    state.puzzles[index] = t;
-  } else if (act === 'down' && index < state.puzzles.length - 1) {
-    const t = state.puzzles[index + 1];
-    state.puzzles[index + 1] = state.puzzles[index];
-    state.puzzles[index] = t;
-  } else if (act === 'del') {
-    if (state.puzzles.length === 1) {
-      alert('Need at least one puzzle.');
-      return;
-    }
-    state.puzzles.splice(index, 1);
-  }
-  renderPuzzleList();
-  refreshPlanAndPreview();
-}
-
-function regenerateOne(index) {
-  readSettingsFromForm();
-  const puzzle = state.puzzles[index];
-  parsePuzzle(puzzle);
-  // Bump seed for this puzzle only
-  const localSeed = (state.settings.seed + (index + 1) * 1009 + Date.now() % 997) >>> 0;
-  const generated = generatePuzzle(
-    puzzle,
-    state.settings.maxGrid,
-    localSeed,
-    0
-  );
-  puzzle.result = generated.result;
-  renderPuzzleList();
-  refreshPlanAndPreview();
-}
-
-function yieldToUi() {
-  // Double rAF so the browser can paint progress before the next heavy chunk
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  });
-}
-
-function setBusy(isBusy, label, pct) {
-  const overlay = $('busyOverlay');
-  const busyText = $('busyText');
-  const busyBar = $('busyBar');
-  const progress = $('progress');
-  const bar = $('progressBar');
-  const text = $('progressText');
-
-  if (isBusy) {
-    overlay.hidden = false;
-    progress.classList.add('show');
-    if (busyText) busyText.textContent = label || 'Working…';
-    if (text) text.textContent = label || 'Working…';
-    const width = Math.max(0, Math.min(100, pct == null ? 0 : pct)) + '%';
-    if (busyBar) busyBar.style.width = width;
-    if (bar) bar.style.width = width;
-  } else {
-    overlay.hidden = true;
-    progress.classList.remove('show');
-    if (busyBar) busyBar.style.width = '0%';
-    if (bar) bar.style.width = '0%';
-  }
-
-  ['btnGenerateAll', 'btnAddBulkPuzzles', 'btnPromptHelper', 'btnAddPuzzle'].forEach(
-    (id) => {
-      const el = $(id);
-      if (el) el.disabled = !!isBusy;
-    }
-  );
-  // Keep Download gated by validation — only force-disable while busy
-  if (isBusy && $('btnDownload')) $('btnDownload').disabled = true;
-}
-
-async function generateAll() {
-  readSettingsFromForm();
-  state.settings.seed = randomSeed();
+  const ul = $('puzzleList');
+  ul.textContent = '';
   const total = state.puzzles.length;
-  setBusy(true, total ? `Generating 0 / ${total}` : 'Generating…', 0);
-  await yieldToUi();
+  state.puzzles.forEach((p, i) => {
+    const st = rowStatus(p);
+    const title = (p.title || '').trim() || 'Untitled puzzle';
+    const li = h('li', { class: p.id === selId ? 'sel' : '', 'data-id': p.id }, [
+      h('span', { class: 'no' }, String(i + 1)),
+      h('div', { class: 'ct' }, [
+        h('b', null, title),
+        h('span', { class: 'st ' + st.cls }, st.text),
+      ]),
+      h('div', { class: 'acts' }, [
+        h('button', { type: 'button', title: 'Move up', 'aria-label': `Move puzzle ${i + 1} up`, disabled: i === 0, onclick: (e) => { e.stopPropagation(); move(p.id, -1); } }, '↑'),
+        h('button', { type: 'button', title: 'Move down', 'aria-label': `Move puzzle ${i + 1} down`, disabled: i === total - 1, onclick: (e) => { e.stopPropagation(); move(p.id, 1); } }, '↓'),
+        h('button', { type: 'button', class: 'x', title: 'Delete', 'aria-label': `Delete puzzle ${i + 1}`, disabled: total === 1, onclick: (e) => { e.stopPropagation(); removePuzzle(p.id); } }, '×'),
+      ]),
+    ]);
+    li.tabIndex = 0;
+    li.setAttribute('aria-current', p.id === selId ? 'true' : 'false');
+    li.addEventListener('click', () => selectPuzzle(p.id, true));
+    li.addEventListener('keydown', (e) => {
+      if (e.target === li && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        selectPuzzle(p.id, true);
+      }
+    });
+    ul.appendChild(li);
+  });
+}
 
-  try {
-    for (let i = 0; i < total; i++) {
-      parsePuzzle(state.puzzles[i]);
-      const generated = generatePuzzle(
-        state.puzzles[i],
-        state.settings.maxGrid,
-        state.settings.seed,
-        i
+function updateRow(p) {
+  const li = document.querySelector(`#puzzleList li[data-id="${p.id}"]`);
+  if (!li) return;
+  const st = rowStatus(p);
+  li.querySelector('.ct b').textContent = (p.title || '').trim() || 'Untitled puzzle';
+  const s = li.querySelector('.st');
+  s.className = 'st ' + st.cls;
+  s.textContent = st.text;
+}
+
+function renderEditor() {
+  const p = selected();
+  if (!p) return;
+  const i = indexOfId(p.id);
+  $('edHeading').textContent = `Puzzle ${i + 1}`;
+  if (document.activeElement !== $('edTitle')) $('edTitle').value = p.title || '';
+  if (document.activeElement !== $('edWords')) $('edWords').value = p.raw || '';
+  renderEditorStatus(p);
+}
+
+function renderEditorStatus(p) {
+  const box = $('edStatus');
+  box.textContent = '';
+  const n = p.entries ? p.entries.length : 0;
+  if (p.pending) {
+    box.appendChild(h('p', { class: 'hint' }, 'Updating the grid…'));
+  } else if (n < 3) {
+    box.appendChild(h('div', { class: 'msg err' }, 'Add at least 3 lines like MUSTANG | Ford pony car introduced in 1964.'));
+  } else if (p.result) {
+    const r = p.result;
+    const where = p.layoutMode === 'next' ? 'clues on the facing page' : 'grid and clues on one page';
+    box.appendChild(h('p', { style: 'margin:0' }, [h('b', null, plural(r.placed.length, 'word')), ` · grid ${r.rows} × ${r.cols} · ${where}`]));
+    if (r.unplaced.length) {
+      box.appendChild(
+        h('div', { class: 'msg warn' }, [
+          'Left out of the grid: ',
+          h('b', null, r.unplaced.join(', ')),
+          '. Click New layout, or swap in shorter words.',
+        ])
       );
-      state.puzzles[i].result = generated.result;
-      const done = i + 1;
-      const pct = Math.round((done / total) * 100);
-      setBusy(true, `Generating ${done} / ${total}`, pct);
-      // Always yield so UI stays responsive (spec batching; also needed under 60)
-      await yieldToUi();
     }
-
-    setBusy(true, 'Building page list…', 100);
-    await yieldToUi();
-    renderPuzzleList();
-
-    setBusy(true, 'Building preview…', 100);
-    await yieldToUi();
-    refreshPlanAndPreview();
-  } finally {
-    setBusy(false);
+  }
+  const warns = p.parseWarnings || [];
+  if (warns.length) {
+    const ul = h('ul', null, warns.slice(0, 5).map((w) => h('li', null, w)));
+    if (warns.length > 5) ul.appendChild(h('li', null, `…and ${warns.length - 5} more`));
+    box.appendChild(h('div', { class: 'msg warn' }, ['Some lines were skipped:', ul]));
   }
 }
 
-function refreshPlanAndPreview() {
+function selectPuzzle(id, jump) {
+  selId = id;
+  document.querySelectorAll('#puzzleList li').forEach((li) => {
+    const on = li.dataset.id === id;
+    li.classList.toggle('sel', on);
+    li.setAttribute('aria-current', String(on));
+  });
+  renderEditor();
+  if (jump) goToPuzzle(indexOfId(id));
+}
+
+function scheduleRegen(id) {
+  clearTimeout(regenTimers.get(id));
+  regenTimers.set(
+    id,
+    setTimeout(() => {
+      regenTimers.delete(id);
+      const p = state.puzzles[indexOfId(id)];
+      if (!p) return;
+      generateOne(p, p.seed);
+      refresh();
+      updateRow(p);
+      if (p.id === selId) renderEditorStatus(p);
+    }, REGEN_DELAY_MS)
+  );
+}
+
+function addPuzzle() {
+  const p = { id: uid(), title: '', raw: '', entries: [], result: null };
+  state.puzzles.push(p);
+  selId = p.id;
+  renderPuzzleList();
+  renderEditor();
+  refresh();
+  $('edTitle').focus();
+}
+
+function move(id, dir) {
+  const i = indexOfId(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= state.puzzles.length) return;
+  [state.puzzles[i], state.puzzles[j]] = [state.puzzles[j], state.puzzles[i]];
+  renderPuzzleList();
+  renderEditor();
+  refresh();
+}
+
+function removePuzzle(id) {
+  const i = indexOfId(id);
+  if (i < 0 || state.puzzles.length === 1) return;
+  const [removed] = state.puzzles.splice(i, 1);
+  if (selId === id) selId = state.puzzles[Math.min(i, state.puzzles.length - 1)].id;
+  renderPuzzleList();
+  renderEditor();
+  refresh();
+  const name = (removed.title || '').trim();
+  toast(`Deleted puzzle ${i + 1}${name ? ` (${name})` : ''}`, {
+    action: 'Undo',
+    onAction: () => {
+      state.puzzles.splice(Math.min(i, state.puzzles.length), 0, removed);
+      selId = removed.id;
+      renderPuzzleList();
+      renderEditor();
+      refresh();
+    },
+  });
+}
+
+function duplicateSelected() {
+  const src = selected();
+  const i = indexOfId(src.id);
+  const copy = { id: uid(), title: src.title ? `${src.title} (copy)` : '', raw: src.raw, entries: [], result: null };
+  state.puzzles.splice(i + 1, 0, copy);
+  generateOne(copy, randomSeed());
+  selId = copy.id;
+  renderPuzzleList();
+  renderEditor();
+  refresh();
+  goToPuzzle(i + 1);
+}
+
+/* ================= building grids ================= */
+
+function setBusy(text) {
+  busy = !!text;
+  $('busy').hidden = !text;
+  $('busy').textContent = text || '';
+  $('app').setAttribute('aria-busy', String(busy));
+  ['btnGenerateAll', 'btnRegen'].forEach((id) => ($(id).disabled = busy));
+  const add = $('btnAddReply');
+  if (add) add.disabled = busy;
+}
+
+/** which: 'all' | 'missing' | 'oversized' */
+async function generateAll(which) {
+  readSettingsFromForm();
+  const mode = which || 'all';
+  const max = state.settings.maxGrid;
+  const targets = state.puzzles.filter((p) => {
+    if (mode === 'all' || !p.result) return true;
+    return mode === 'oversized' && (p.result.rows > max || p.result.cols > max);
+  });
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      setBusy(`Building grids ${i + 1} of ${targets.length}…`);
+      await yieldToUi();
+      generateOne(targets[i], mode === 'all' ? randomSeed() : targets[i].seed);
+    }
+  } finally {
+    setBusy(null);
+  }
+  renderPuzzleList();
+  renderEditor();
+  refresh();
+}
+
+/* ================= plan, steps, checks ================= */
+
+function refresh() {
   readSettingsFromForm();
   state.puzzles.forEach((p) => parsePuzzle(p));
   plan = buildPagePlan(state);
-  const validation = validateState(state, plan);
-  renderValidation(validation);
-  $('pageTotal').textContent = String(plan.pageCount);
-  if (currentPage > plan.pageCount) currentPage = plan.pageCount || 1;
-  if (currentPage < 1) currentPage = 1;
-  $('pageInput').value = String(currentPage);
-  renderPreview();
-  $('btnDownload').disabled = validation.hasError;
+  validation = validateState(state, plan);
+  renderChips();
+  renderChecks();
+  previewUpdate();
+  const p = selected();
+  if (p && !p.pending) renderEditorStatus(p);
+  // keep the prompt dots current, but never under the user's cursor
+  if (openStepNo === 2 && !$('body2').contains(document.activeElement)) renderPromptStep();
+  autosave();
 }
 
-function renderValidation(validation) {
-  const ul = $('validationList');
-  ul.innerHTML = '';
-  for (const item of validation.items) {
-    const li = document.createElement('li');
-    li.className = item.level;
-    const icon =
-      item.level === 'ok' ? '✅' : item.level === 'warn' ? '⚠️' : '❌';
-    li.textContent = `${icon} ${item.msg}`;
-    ul.appendChild(li);
-  }
+const refreshSoon = debounce(refresh, 250);
+
+function setStepState(n, stateName, chipCls, chipText) {
+  const li = $(`step${n}`);
+  li.classList.toggle('state-done', stateName === 'done');
+  li.classList.toggle('state-fix', stateName === 'fix');
+  const chip = $(`chip${n}`);
+  chip.className = `chip ${chipCls}`;
+  chip.textContent = chipText;
 }
 
-function renderPreview() {
-  if (!plan || !plan.pages.length) {
-    $('pageFrame').innerHTML = '<p class="hint">Generate puzzles to preview pages.</p>';
-    return;
+function renderChips() {
+  const s = state.settings;
+  setStepState(1, 'done', 'done', `${s.puzzleCount} puzzles · ${s.trim.w} × ${s.trim.h} in`);
+
+  const list = PR.promptList(s.puzzleCount, realPuzzles().length);
+  const done = list.filter((p) => p.done).length;
+  if (done === list.length) setStepState(2, 'done', 'done', `${done} of ${list.length} prompts`);
+  else setStepState(2, '', 'todo', `${done} of ${list.length} prompts`);
+
+  const broken = state.puzzles.filter((p) => !p.entries || p.entries.length < 3).length;
+  if (broken) setStepState(3, 'fix', 'fix', `${broken} to fix`);
+  else setStepState(3, realPuzzles().length ? 'done' : '', realPuzzles().length ? 'done' : 'todo', state.puzzles.some((p) => p.sample) ? 'Sample only' : plural(state.puzzles.length, 'puzzle'));
+
+  if (validation.errorCount) setStepState(4, 'fix', 'fix', `${validation.errorCount} to fix`);
+  else if (validation.warnCount) setStepState(4, '', 'todo', `${plan.pageCount} pages · check`);
+  else setStepState(4, 'done', 'done', `Ready · ${plan.pageCount} pages`);
+
+  const dl = $('btnDownload');
+  dl.setAttribute('aria-disabled', String(!!validation.errorCount));
+  dl.title = validation.errorCount ? 'Fix the items in step 4 first' : 'Download the inside of the book as a PDF';
+  updatePageEstimate();
+}
+
+function puzzleLink(i) {
+  return h('button', { type: 'button', class: 'link-btn', onclick: () => focusPuzzle(i) }, `Open puzzle ${i + 1}`);
+}
+
+function renderChecks() {
+  const s = state.settings;
+  $('bookFacts').textContent = `${plan.pageCount} pages · ${plural(state.puzzles.length, 'puzzle')} · ${s.trim.w} × ${s.trim.h} in · inside margin ${plan.gutter} in`;
+
+  const ul = $('checklist');
+  ul.textContent = '';
+  for (const it of validation.items.filter((x) => x.level === 'error' || x.level === 'ok')) {
+    const bad = it.level === 'error';
+    ul.appendChild(
+      h('li', { class: bad ? 'bad' : 'ok' }, [
+        h('span', { class: 'mark', 'aria-hidden': 'true' }, bad ? '!' : '✓'),
+        h('span', null, [it.msg, bad && it.puzzleIndex != null ? h('span', { class: 'detail' }, puzzleLink(it.puzzleIndex)) : null]),
+      ])
+    );
   }
-  const page = plan.pages[currentPage - 1];
-  const svg = renderPageSvg(page, currentPage, plan, state, {
-    showMargins: $('showMargins').checked,
+
+  const notes = $('notes');
+  notes.textContent = '';
+  const warns = validation.items.filter((x) => x.level === 'warn');
+  const infos = validation.items.filter((x) => x.level === 'info');
+  const listOf = (items) =>
+    h(
+      'ul',
+      { class: 'warn-list' },
+      items.map((it) => h('li', null, [it.msg, it.puzzleIndex != null ? [' ', puzzleLink(it.puzzleIndex)] : null].flat()))
+    );
+  if (warns.length) notes.appendChild(h('div', { class: 'note' }, [h('h3', null, 'Worth fixing before you upload'), listOf(warns)]));
+  if (infos.length) notes.appendChild(h('div', { class: 'note info' }, [h('h3', null, 'Good to know'), listOf(infos)]));
+}
+
+function openStep(n) {
+  openStepNo = n;
+  if (n === 2) renderPromptStep();
+  for (const k of [1, 2, 3, 4]) {
+    const on = k === n;
+    $(`step${k}`).classList.toggle('open', on);
+    $(`body${k}`).hidden = !on;
+    $(`step${k}`).querySelector('.step-head').setAttribute('aria-expanded', String(on));
+  }
+  if (n) $(`step${n}`).scrollIntoView({ block: 'nearest' });
+}
+
+function focusPuzzle(i) {
+  const p = state.puzzles[i];
+  if (!p) return;
+  openStep(3);
+  selectPuzzle(p.id, true);
+  const li = document.querySelector(`#puzzleList li[data-id="${p.id}"]`);
+  if (li) li.scrollIntoView({ block: 'nearest' });
+  $('edWords').focus({ preventScroll: true });
+  $('editor').scrollIntoView({ block: 'nearest' });
+}
+
+/* ================= preview: two-page spreads ================= */
+
+const pv = {
+  wrap: null,
+  spreads: [],
+  sig: '',
+  ratio: 11 / 8.5,
+  widthPt: 612,
+  zoom: 1,
+  fitPx: 360,
+  observer: null,
+  visible: {},
+  current: 0,
+  margins: false,
+};
+
+function previewInit() {
+  pv.wrap = $('spreads');
+  $('btnPrev').addEventListener('click', () => previewStep(-1));
+  $('btnNext').addEventListener('click', () => previewStep(1));
+  $('btnZoomIn').addEventListener('click', () => setZoom(pv.zoom * 1.2));
+  $('btnZoomOut').addEventListener('click', () => setZoom(pv.zoom / 1.2));
+  $('btnZoomFit').addEventListener('click', () => setZoom(1));
+  $('tglMargins').addEventListener('change', () => {
+    pv.margins = $('tglMargins').checked;
+    markAllDirty();
   });
-  $('pageFrame').innerHTML = svg;
-  $('pageFrame').classList.toggle('fit', fitMode);
+  $('navSelect').addEventListener('change', () => goToPage(parseInt($('navSelect').value, 10)));
+  pv.wrap.addEventListener('scroll', onPreviewScroll, { passive: true });
+  window.addEventListener('resize', debounce(() => {
+    computeFit();
+    applySize();
+  }, 120));
+  if ('IntersectionObserver' in window) {
+    pv.observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((en) => {
+          const i = +en.target.getAttribute('data-i');
+          pv.visible[i] = en.isIntersecting;
+          if (en.isIntersecting) renderSpread(i);
+        });
+      },
+      { root: pv.wrap, rootMargin: '800px 0px' }
+    );
+  }
+  computeFit();
 }
 
-function downloadPdf() {
-  readSettingsFromForm();
-  plan = buildPagePlan(state);
-  const validation = validateState(state, plan);
-  if (validation.hasError) {
-    alert('Fix validation errors before downloading.');
+function computeFit() {
+  const w = pv.wrap.clientWidth - 48;
+  const hgt = pv.wrap.clientHeight - 56;
+  pv.fitPx = Math.max(180, Math.floor(Math.min((w - 20) / 2, hgt / pv.ratio)));
+}
+
+function applySize() {
+  const px = Math.round(pv.fitPx * pv.zoom);
+  pv.wrap.style.setProperty('--pw', px + 'px');
+  pv.wrap.style.setProperty('--ratio', pv.ratio);
+  const pct = Math.round((px / ((pv.widthPt / 72) * 96)) * 100); // 100% = true print size
+  $('btnZoomFit').textContent = pct + '%';
+  $('btnZoomFit').title = `Fit to window (now ${pct}% of print size)`;
+}
+
+function setZoom(z) {
+  const keep = pv.current;
+  pv.zoom = Math.max(0.4, Math.min(4, z));
+  applySize();
+  scrollToSpread(keep);
+}
+
+function buildSpreads(n) {
+  pv.spreads = [{ left: null, right: 0 }];
+  for (let i = 1; i < n; i += 2) pv.spreads.push({ left: i, right: i + 1 < n ? i + 1 : null });
+  pv.wrap.textContent = '';
+  pv.visible = {};
+  if (pv.observer) pv.observer.disconnect();
+  pv.spreads.forEach((sp, si) => {
+    const inner = h('div', { class: 'spread-inner' });
+    const el = h('div', { class: 'spread', 'data-i': si }, inner);
+    sp.el = el;
+    sp.dirty = true;
+    [sp.left, sp.right].forEach((pi, side) => {
+      const pe = h('div', { class: `page ${side === 0 ? 'left' : 'right'}${pi == null ? ' blank' : ''}` });
+      inner.appendChild(pe);
+      if (side === 0) sp.leftEl = pe;
+      else sp.rightEl = pe;
+    });
+    pv.wrap.appendChild(el);
+    if (pv.observer) pv.observer.observe(el);
+  });
+}
+
+function markAllDirty() {
+  pv.spreads.forEach((sp, i) => {
+    sp.dirty = true;
+    if (pv.visible[i] || !pv.observer) renderSpread(i);
+  });
+}
+
+function renderSpread(i) {
+  const sp = pv.spreads[i];
+  if (!sp || !sp.dirty || !plan) return;
+  sp.dirty = false;
+  for (const [pi, el] of [[sp.left, sp.leftEl], [sp.right, sp.rightEl]]) {
+    if (pi == null) continue;
+    el.innerHTML = renderPageSvg(plan.pages[pi], pi + 1, plan, state, { showMargins: pv.margins });
+    el.setAttribute('data-page', pi + 1);
+  }
+}
+
+function navOptions() {
+  const out = [];
+  let answersSeen = false;
+  plan.pages.forEach((pg, i) => {
+    const num = i + 1;
+    if (pg.type === 'title') out.push({ v: num, t: 'Title page' });
+    else if (pg.type === 'puzzle') out.push({ v: num, t: `${pg.title}  (p. ${num})` });
+    else if (pg.type === 'answers' && !answersSeen) {
+      answersSeen = true;
+      out.push({ v: num, t: `Answer key  (p. ${num})` });
+    }
+  });
+  return out;
+}
+
+function previewUpdate() {
+  pv.widthPt = plan.pageW;
+  pv.ratio = plan.pageH / plan.pageW;
+  const sig = `${plan.pages.length}|${pv.ratio}`;
+  if (sig !== pv.sig) {
+    pv.sig = sig;
+    computeFit();
+    buildSpreads(plan.pages.length);
+    applySize();
+    scrollToSpread(Math.min(pv.current, pv.spreads.length - 1));
+  }
+  const nav = $('navSelect');
+  nav.textContent = '';
+  navOptions().forEach((o) => nav.appendChild(h('option', { value: o.v }, o.t)));
+  markAllDirty();
+  updateIndicator();
+}
+
+function spreadOfPage(num) {
+  return num <= 1 ? 0 : Math.floor(num / 2);
+}
+
+function scrollToSpread(si) {
+  const sp = pv.spreads[si];
+  if (!sp) return;
+  pv.current = si;
+  pv.wrap.scrollTop = sp.el.offsetTop - 16;
+  renderSpread(si);
+  updateIndicator();
+}
+
+function goToPage(num) {
+  const si = spreadOfPage(num);
+  scrollToSpread(si);
+  const sp = pv.spreads[si];
+  if (!sp) return;
+  const el = sp.left != null && sp.left + 1 === num ? sp.leftEl : sp.rightEl;
+  if (el) {
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+}
+
+function goToPuzzle(index) {
+  if (!plan || index < 0) return;
+  const i = plan.pages.findIndex((p) => p.type === 'puzzle' && p.puzzleIndex === index);
+  if (i >= 0) goToPage(i + 1);
+}
+
+function previewStep(dir) {
+  scrollToSpread(Math.max(0, Math.min(pv.spreads.length - 1, pv.current + dir)));
+}
+
+function onPreviewScroll() {
+  const top = pv.wrap.scrollTop + 40;
+  let best = 0;
+  for (let i = 0; i < pv.spreads.length; i++) {
+    if (pv.spreads[i].el.offsetTop <= top) best = i;
+    else break;
+  }
+  if (best !== pv.current) {
+    pv.current = best;
+    updateIndicator();
+  }
+}
+
+function updateIndicator() {
+  const sp = pv.spreads[pv.current];
+  if (!sp || !plan) return;
+  const nums = [sp.left, sp.right].filter((x) => x != null).map((x) => x + 1);
+  $('pageIndicator').textContent = `${nums.length > 1 ? 'Pages ' + nums.join('–') : 'Page ' + nums[0]} of ${plan.pageCount}`;
+  const nav = $('navSelect');
+  let val = null;
+  Array.prototype.forEach.call(nav.options, (o) => {
+    if (+o.value <= nums[nums.length - 1]) val = o.value;
+  });
+  if (val != null && document.activeElement !== nav) nav.value = val;
+}
+
+/* ================= download, files ================= */
+
+async function downloadPdf() {
+  if (busy) return;
+  refresh();
+  if (validation.errorCount) {
+    toast('Fix the items marked in step 4 first.', { error: true });
+    openStep(4);
     return;
   }
-  if (validation.hasWarn) {
-    if (!confirm('There are warnings. Download PDF anyway?')) return;
+  const warns = validation.items.filter((x) => x.level === 'warn').map((x) => x.msg);
+  if (warns.length) {
+    const ok = await confirmDialog({
+      title: 'Download anyway?',
+      text: 'The PDF works, but these are worth fixing before you upload:',
+      items: warns,
+      ok: 'Download PDF',
+    });
+    if (!ok) return;
   }
-  exportPdf(state, plan);
+  const btn = $('btnDownload');
+  const label = $('btnDownloadLabel');
+  btn.classList.add('is-busy');
+  $('dlProgress').hidden = false;
+  setBusy('Making the PDF…');
+  const progress = (done, total) => {
+    const pct = Math.round((done / total) * 100);
+    btn.style.setProperty('--p', pct + '%');
+    label.textContent = `Making PDF ${pct}%`;
+    $('dlBar').style.width = pct + '%';
+    $('dlLabel').textContent = `Page ${done} of ${total}`;
+  };
+  try {
+    await yieldToUi();
+    const r = await exportPdf(state, plan, progress);
+    toast(`Saved ${r.name} (${r.pageCount} pages)`);
+  } catch (e) {
+    toast(`The PDF could not be made: ${e.message || e}`, { error: true });
+  } finally {
+    setBusy(null);
+    btn.classList.remove('is-busy');
+    btn.style.setProperty('--p', '0%');
+    label.textContent = 'Download book PDF';
+    setTimeout(() => ($('dlProgress').hidden = true), 1200);
+  }
 }
 
 function exportJson() {
   readSettingsFromForm();
-  const blob = new Blob([JSON.stringify(state, null, 2)], {
-    type: 'application/json',
-  });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = (state.settings.bookTitle || 'crossword') + '.json';
+  const blob = new Blob([JSON.stringify(serializableState(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: `${fileBaseName(state)}.json` });
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    a.remove();
+  }, 4000);
+  toast(`Saved ${a.download}`);
 }
 
 function importJson(file) {
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
-      const data = JSON.parse(reader.result);
-      if (!data.settings || !Array.isArray(data.puzzles)) {
-        throw new Error('Invalid file');
-      }
-      state.version = data.version || 1;
-      state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
-      state.puzzles = data.puzzles.map((p) => ({
-        id: p.id || uid(),
-        title: p.title || '',
-        raw: p.raw || '',
-        entries: p.entries || [],
-        result: p.result || null,
-      }));
+      loadProjectData(JSON.parse(reader.result));
       writeSettingsToForm();
-      renderPuzzleList();
-      refreshPlanAndPreview();
+      pv.current = 0;
+      plan = null;
+      await generateAll('missing');
+      toast(`Opened ${file.name}: ${plural(state.puzzles.length, 'puzzle')}`);
     } catch (e) {
-      alert('Import failed: ' + e.message);
+      toast(`Could not open ${file.name}: ${e.message}`, { error: true });
     }
   };
+  reader.onerror = () => toast(`Could not read ${file.name}`, { error: true });
   reader.readAsText(file);
 }
 
-/* Prompt helper — 3-step chain + bulk import (spec §8) */
-const AUDIENCE_PRESETS = [
-  {
-    label: 'Baby boomers (60-80, US, nostalgia + large print)',
-    value:
-      'Baby boomers aged 60-80 in the US, retired, love nostalgia, need large print',
-  },
-  {
-    label: 'Seniors (75+, gentle / very large print)',
-    value:
-      'Seniors aged 75+, gentle mental exercise, very large print, easy clues',
-  },
-  {
-    label: 'Adults (30-55, relax / medium)',
-    value: 'Adults aged 30-55 who do puzzles to relax, medium difficulty',
-  },
-  {
-    label: 'Kids (8-12)',
-    value: 'Children aged 8-12, school vocabulary level, simple clues',
-  },
-  {
-    label: 'Bible / faith readers',
-    value: 'Adult Christian readers familiar with the Bible',
-  },
-  {
-    label: 'Travel / geography',
-    value: 'Adults interested in travel, geography, and world culture',
-  },
-  { label: 'Custom…', value: '' },
-];
-
-let promptTab = '0';
-/** @type {{ topic: string, why: string, keywords: string }[]} */
-let parsedTopicBlocks = [];
-/** @type {string[]} */
-let parsedSubtopics = [];
-/** @type {Array<{title:string, raw:string, entries:Array<{word:string,clue:string}>, warnings:string[], tooFew:boolean, selected:boolean}>} */
-let bulkBlocks = [];
-let toastTimer = null;
-
-function fillAudienceSelect(selectEl) {
-  selectEl.innerHTML = '';
-  AUDIENCE_PRESETS.forEach((p, i) => {
-    const opt = document.createElement('option');
-    opt.value = String(i);
-    opt.textContent = p.label;
-    selectEl.appendChild(opt);
+async function startOver() {
+  const ok = await confirmDialog({
+    title: 'Start a new book?',
+    text: 'This clears every puzzle and setting in this browser. Save a project file first if you want to keep them.',
+    ok: 'Start over',
+    danger: true,
   });
+  if (!ok) return;
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+  state.settings = freshSettings();
+  state.puzzles = [samplePuzzle()];
+  selId = state.puzzles[0].id;
+  promptSel = null;
+  replyDraft = '';
+  promptResult = null;
+  writeSettingsToForm();
+  pv.current = 0;
+  plan = null;
+  openStep(1);
+  await generateAll('missing');
 }
 
-function isCustomAudienceIndex(idx) {
-  return AUDIENCE_PRESETS[idx] && AUDIENCE_PRESETS[idx].value === '';
-}
+/* ================= step 1 choices ================= */
 
-function applyAudiencePreset() {
-  const idx = Number($('p0AudiencePreset').value);
-  const preset = AUDIENCE_PRESETS[idx];
-  const wrap = $('p0AudienceCustom');
-  const isCustom = isCustomAudienceIndex(idx);
-  if (wrap) wrap.hidden = !isCustom;
-  if (!preset) return;
-  if (!isCustom) {
-    $('p0Audience').value = preset.value;
-  } else if (!$('p0Audience').value.trim()) {
-    $('p0Audience').value = '';
-    $('p0Audience').focus();
+function renderAudienceCards() {
+  const box = $('audienceCards');
+  box.textContent = '';
+  for (const [key, a] of Object.entries(PR.AUDIENCES)) {
+    const on = (state.settings.audience || 'boomers') === key;
+    const input = h('input', { type: 'radio', name: 'audience', value: key, checked: on });
+    input.addEventListener('change', () => {
+      state.settings.audience = key;
+      renderAudienceCards();
+      refresh();
+    });
+    box.appendChild(h('label', { class: `radio card${on ? ' on' : ''}` }, [input, h('span', null, [h('b', null, a.label), h('small', null, a.note)])]));
   }
 }
 
-function formatTopicBlock(block) {
-  return (
-    `TOPIC: ${block.topic || ''}\n` +
-    `WHY: ${block.why || ''}\n` +
-    `KEYWORDS: ${block.keywords || ''}`
+function renderLevelChips() {
+  const box = $('levelChips');
+  box.textContent = '';
+  for (const [key, l] of Object.entries(PR.LEVELS)) {
+    const on = (state.settings.level || 'easy') === key;
+    box.appendChild(
+      h('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(on), onclick: () => {
+        state.settings.level = key;
+        renderLevelChips();
+        refresh();
+      } }, l.label)
+    );
+  }
+}
+
+function renderThemeIdeas() {
+  const box = $('themeIdeas');
+  box.textContent = '';
+  PR.THEME_IDEAS.forEach((t) =>
+    box.appendChild(
+      h('button', { type: 'button', class: 'chip-btn small', onclick: () => {
+        $('theme').value = t;
+        refresh();
+      } }, t)
+    )
   );
 }
 
-function parseTopicBlocks(text) {
-  const blocks = [];
-  let current = null;
-  const flush = () => {
-    if (current && current.topic) blocks.push(current);
-    current = null;
+function updatePageEstimate() {
+  const s = state.settings;
+  const n = s.puzzleCount;
+  const pages = n + (s.answerKey ? Math.ceil(n / (s.answersPerPage || 4)) : 0) + (s.titlePage ? 1 : 0);
+  const even = pages + (pages % 2);
+  $('pageEstimate').textContent =
+    even < 24
+      ? `About ${even} pages. KDP needs at least 24: aim for ${Math.ceil((24 - (s.titlePage ? 1 : 0)) / (1 + (s.answerKey ? 1 / (s.answersPerPage || 4) : 0)))} puzzles or more.`
+      : `About ${even} pages, a little more if some clue lists need their own page.`;
+}
+
+/* ================= step 2: write the puzzles with ChatGPT ================= */
+
+let promptSel = null; // index of the prompt on screen
+let replyDraft = ''; // what is in the reply box
+let promptResult = null; // message after "Add to book"
+
+function msg(kind, head, notes) {
+  const box = h('div', { class: `msg ${kind}` }, head);
+  if (notes && notes.length) box.appendChild(h('ul', null, notes.map((n) => h('li', null, n))));
+  return box;
+}
+
+function copyText(text, btn) {
+  const done = (ok) => {
+    if (!ok) {
+      toast('Copying was blocked by the browser. Open "See the prompt", select the text and press Ctrl+C.', { error: true });
+      return;
+    }
+    const label = btn.getAttribute('data-label') || btn.textContent;
+    btn.setAttribute('data-label', label);
+    btn.textContent = 'Copied';
+    btn.classList.add('copied');
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => {
+      btn.textContent = label;
+      btn.classList.remove('copied');
+    }, 2000);
   };
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) {
-      flush();
+  const fallback = () => {
+    const ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0' });
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (e) {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext !== false) {
+    navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback()));
+  } else {
+    done(fallback());
+  }
+}
+
+function usedTitles() {
+  return state.puzzles.filter((p) => !p.sample && (p.title || '').trim()).map((p) => p.title.trim());
+}
+
+function renderPromptStep() {
+  const body = $('body2');
+  const s = state.settings;
+  const real = realPuzzles();
+  const list = PR.promptList(s.puzzleCount, real.length);
+  if (promptSel == null || promptSel >= list.length) promptSel = PR.nextPrompt(list);
+  const cur = list[promptSel];
+  const getText = () => {
+    readSettingsFromForm();
+    return PR.promptText(state.settings, cur, usedTitles());
+  };
+  body.textContent = '';
+
+  body.appendChild(
+    h('ol', { class: 'howto' }, [
+      h('li', null, ['Click ', h('b', null, 'Copy prompt'), '.']),
+      h('li', null, ['Click ', h('b', null, 'Open ChatGPT'), ', paste (Ctrl+V) and press Enter.']),
+      h('li', null, ['When it has finished, click ', h('b', null, 'Copy code'), ' on its reply (or select the whole reply and copy it).']),
+      h('li', null, ['Paste it in the box below and click ', h('b', null, 'Add to book'), '. The app builds the grids.']),
+    ])
+  );
+  if (state.puzzles.some((p) => p.sample)) {
+    body.appendChild(h('p', { class: 'hint', style: 'margin:-6px 0 12px' }, 'The sample puzzle on the right is replaced by your first reply.'));
+  }
+
+  const doneN = list.filter((p) => p.done).length;
+  body.appendChild(
+    h('div', { class: 'pn-head' }, [
+      h('b', null, 'Your prompts'),
+      h('span', { class: `chip ${doneN === list.length ? 'done' : 'todo'}` }, `${doneN} of ${list.length} done`),
+    ])
+  );
+  body.appendChild(
+    h(
+      'div',
+      { class: 'pn-dots' },
+      list.map((pr, i) =>
+        h('button', {
+          type: 'button',
+          class: `pn-dot${pr.done ? ' done' : ''}${i === promptSel ? ' sel' : ''}`,
+          title: `Puzzles ${pr.from}–${pr.to}${pr.done ? ' (done)' : ''}`,
+          'aria-label': `Prompt ${pr.no}, puzzles ${pr.from} to ${pr.to}${pr.done ? ', done' : ''}`,
+          'aria-pressed': String(i === promptSel),
+          onclick: () => {
+            promptSel = i;
+            promptResult = null;
+            renderPromptStep();
+          },
+        }, pr.done ? '✓' : String(pr.no))
+      )
+    )
+  );
+
+  const panel = h('div', { class: 'prompt-panel' });
+  panel.appendChild(
+    h('div', { class: 'pn-title' }, [
+      h('b', null, `Prompt ${cur.no} of ${list.length}: puzzles ${cur.from}–${cur.to}`),
+      cur.done ? h('span', { class: 'chip done' }, 'Done') : null,
+    ])
+  );
+  const rows = [];
+  for (let k = cur.from; k <= cur.to; k++) {
+    const p = real[k - 1];
+    if (p) {
+      rows.push(
+        h('li', { class: 'full' }, [
+          h('span', null, `${k} · ${(p.title || '').trim() || 'Untitled'}`),
+          h('span', { class: 'n' }, `✓ ${plural(p.entries.length, 'word')}`),
+        ])
+      );
+    }
+  }
+  if (rows.length) panel.appendChild(h('ul', { class: 'pn-chapters' }, rows));
+  panel.appendChild(
+    h('p', { class: 'pn-note' }, `ChatGPT writes ${plural(cur.to - cur.from + 1, 'puzzle')} on "${(s.theme || PR.THEME_IDEAS[0]).trim()}", ${PR.WORDS_PER_PUZZLE} words each. The app keeps the words that cross best, so a word or two may be left out of a grid.`)
+  );
+  const copyBtn = h('button', { type: 'button', class: 'btn btn-primary' }, 'Copy prompt');
+  copyBtn.addEventListener('click', () => copyText(getText(), copyBtn));
+  panel.appendChild(
+    h('div', { class: 'actions first' }, [
+      copyBtn,
+      h('a', { class: 'btn', href: PR.CHATGPT_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Open ChatGPT ↗'),
+    ])
+  );
+  const peekTa = h('textarea', { class: 'textarea', readonly: true, rows: 8, 'aria-label': 'The prompt' });
+  const peek = h('details', { class: 'peek' }, [h('summary', null, 'See the prompt'), peekTa]);
+  peek.addEventListener('toggle', () => {
+    if (peek.open) peekTa.value = getText();
+  });
+  panel.appendChild(peek);
+  body.appendChild(panel);
+
+  const ta = h('textarea', { class: 'textarea paste', id: 'fPaste', spellcheck: 'false', placeholder: 'Paste ChatGPT’s whole reply here' });
+  ta.value = replyDraft;
+  ta.addEventListener('input', () => {
+    replyDraft = ta.value;
+  });
+  body.appendChild(h('div', { class: 'field' }, [h('label', { for: 'fPaste' }, 'ChatGPT’s reply'), ta]));
+  body.appendChild(
+    h('div', { class: 'actions first' }, h('button', { type: 'button', class: 'btn btn-primary', id: 'btnAddReply', disabled: busy, onclick: () => addReply().catch((e) => toast(e.message || String(e), { error: true })) }, 'Add to book'))
+  );
+  const res = h('div', { class: 'result', 'aria-live': 'polite' });
+  if (promptResult) res.appendChild(promptResult);
+  body.appendChild(res);
+  body.appendChild(h('p', { class: 'hint' }, 'Claude, Gemini or Copilot work the same way. A reply with more or fewer puzzles is fine: the app adds every puzzle it finds.'));
+  body.appendChild(h('button', { type: 'button', class: 'btn btn-primary next-step', onclick: () => openStep(3) }, 'Next: look through the puzzles →'));
+}
+
+async function addReply() {
+  const text = replyDraft;
+  if (!text.trim()) {
+    promptResult = msg('err', 'The box is empty. Paste ChatGPT’s reply into it first.');
+    renderPromptStep();
+    return;
+  }
+  readSettingsFromForm();
+  if (!text.split(/\r?\n/).some((l) => parsePuzzleHead(l))) {
+    promptResult = msg('err', 'This does not look like a reply to the prompt.', [
+      'Copy the whole reply: the Copy code button at the top of ChatGPT’s block copies all of it.',
+      'Each puzzle should start with a line like PUZZLE 1: Drive-In Movies.',
+      'Make sure you pasted the reply, not the prompt.',
+    ]);
+    renderPromptStep();
+    return;
+  }
+  const parsed = parsePrompt2Blocks(text, state.settings.maxGrid);
+  const good = parsed.blocks.filter((b) => !b.tooFew);
+  if (!good.length) {
+    promptResult = msg('err', 'No puzzle in this reply has 3 or more WORD | Clue lines.', parsed.warnings);
+    renderPromptStep();
+    return;
+  }
+
+  // A puzzle whose title is already in the book: a corrected version, or the same reply twice?
+  const key = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const existing = (b) => (b.title ? state.puzzles.find((p) => !p.sample && key(p.title) === key(b.title)) : null);
+  const dups = good.filter(existing);
+  let replace = false;
+  if (dups.length) {
+    replace = await confirmDialog({
+      title: dups.length === 1 ? `“${dups[0].title}” is already in the book` : `${dups.length} of these puzzles are already in the book`,
+      text: 'Replace: those puzzles get the words and clues of this reply. Keep mine: they stay as they are, and only the new puzzles are added.',
+      items: dups.map((b) => b.title),
+      ok: 'Replace',
+      cancel: 'Keep mine',
+    });
+  }
+
+  const hadSample = state.puzzles.some((p) => p.sample);
+  state.puzzles = state.puzzles.filter((p) => !p.sample);
+  good.sort((a, b) => (a.number == null ? 1e9 : a.number) - (b.number == null ? 1e9 : b.number));
+  let added = 0;
+  let replaced = 0;
+  let firstId = null;
+  for (const b of good) {
+    const ex = existing(b);
+    if (ex) {
+      if (!replace) continue;
+      ex.raw = b.raw;
+      ex.result = null;
+      ex.seed = null;
+      replaced++;
+      firstId = firstId || ex.id;
       continue;
     }
-    const mTopic = /^TOPIC:\s*(.*)$/i.exec(line);
-    const mWhy = /^WHY:\s*(.*)$/i.exec(line);
-    const mKw = /^KEYWORDS:\s*(.*)$/i.exec(line);
-    if (mTopic) {
-      flush();
-      current = { topic: mTopic[1].trim(), why: '', keywords: '' };
-    } else if (mWhy) {
-      if (!current) current = { topic: '', why: '', keywords: '' };
-      current.why = mWhy[1].trim();
-    } else if (mKw) {
-      if (!current) current = { topic: '', why: '', keywords: '' };
-      current.keywords = mKw[1].trim();
-    }
+    const p = { id: uid(), title: b.title || '', raw: b.raw, entries: [], result: null };
+    state.puzzles.push(p);
+    firstId = firstId || p.id;
+    added++;
   }
-  flush();
-  return blocks.filter((b) => b.topic);
-}
-
-function parseSubtopics(text) {
-  const subs = [];
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const m = /^SUBTOPIC:\s*(.+)$/i.exec(raw.trim());
-    if (m) {
-      const name = m[1].trim();
-      if (name) subs.push(name);
-    }
-  }
-  return subs;
-}
-
-function formatSubtopicsList(names) {
-  return names.map((n) => `SUBTOPIC: ${n}`).join('\n');
-}
-
-function normalizeTopicBlockText(text) {
-  const trimmed = String(text || '').trim();
-  if (!trimmed) return '';
-  const blocks = parseTopicBlocks(trimmed);
-  if (blocks.length) return formatTopicBlock(blocks[0]);
-  // Free-form skip: treat whole text as TOPIC if no labels
-  if (!/^TOPIC:/im.test(trimmed)) {
-    return formatTopicBlock({ topic: trimmed, why: '', keywords: '' });
-  }
-  return trimmed;
-}
-
-function setTopicBlockEverywhere(blockText) {
-  const normalized = normalizeTopicBlockText(blockText);
-  $('p1TopicBlock').value = normalized;
-  $('p2TopicBlock').value = normalized;
-}
-
-function syncSubtopicCountLabels() {
-  const n = parsedSubtopics.length;
-  const msg = n ? `${n} subtopic${n === 1 ? '' : 's'} found` : 'No SUBTOPIC: lines found';
-  if ($('p1SubCount')) $('p1SubCount').textContent = msg;
-  if ($('p2SubCount')) {
-    $('p2SubCount').textContent = n
-      ? `${n} subtopic${n === 1 ? '' : 's'} in SUBTOPICS`
-      : 'No subtopics yet';
-  }
-}
-
-function setSubtopicsEverywhere(namesOrText) {
-  if (Array.isArray(namesOrText)) {
-    parsedSubtopics = namesOrText.slice();
-    $('p2Subtopics').value = formatSubtopicsList(parsedSubtopics);
-  } else {
-    const text = String(namesOrText || '').trim();
-    $('p2Subtopics').value = text;
-    parsedSubtopics = parseSubtopics(text);
-  }
-  syncSubtopicCountLabels();
-}
-
-function rebuildTopicBlockSelect() {
-  const sel = $('p0BlockSelect');
-  const prev = sel.value;
-  sel.innerHTML = '';
-  if (!parsedTopicBlocks.length) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = '— paste result first —';
-    sel.appendChild(opt);
-    return;
-  }
-  parsedTopicBlocks.forEach((b, i) => {
-    const opt = document.createElement('option');
-    opt.value = String(i);
-    opt.textContent = b.topic;
-    sel.appendChild(opt);
-  });
-  const keep = prev !== '' && Number(prev) < parsedTopicBlocks.length;
-  sel.value = keep ? prev : '0';
-  applyChosenTopicBlock();
-}
-
-function applyChosenTopicBlock() {
-  const idx = Number($('p0BlockSelect').value);
-  const block = parsedTopicBlocks[idx];
-  if (!block) return;
-  setTopicBlockEverywhere(formatTopicBlock(block));
-  refreshPromptOut();
-}
-
-function onPastePrompt0() {
-  parsedTopicBlocks = parseTopicBlocks($('p0Paste').value);
-  rebuildTopicBlockSelect();
-}
-
-function onPastePrompt1() {
-  const names = parseSubtopics($('p1Paste').value);
-  setSubtopicsEverywhere(names);
-  refreshPromptOut();
-}
-
-function onPastePrompt2() {
-  readSettingsFromForm();
-  const maxLen = Number($('p2Max').value) || state.settings.maxGrid;
-  const parsed = parsePrompt2Blocks($('p2Paste').value, maxLen);
-  bulkBlocks = parsed.blocks;
-  renderBulkPreview(parsed.warnings);
-}
-
-function selectedBulkCount() {
-  return bulkBlocks.filter((b) => b.selected && !b.tooFew).length;
-}
-
-function updateAddBulkButton() {
-  const n = selectedBulkCount();
-  const btn = $('btnAddBulkPuzzles');
-  btn.disabled = n < 1;
-  btn.textContent = n === 1 ? '+ Add 1 puzzle' : `+ Add ${n} puzzles`;
-}
-
-function renderBulkPreview(extraWarnings) {
-  const wrap = $('bulkPreview');
-  const list = $('bulkPreviewList');
-  const warnEl = $('bulkPreviewWarn');
-  list.innerHTML = '';
-
-  if (!bulkBlocks.length || !$('p2Paste').value.trim()) {
-    wrap.hidden = true;
-    warnEl.textContent = '';
-    updateAddBulkButton();
+  if (!state.puzzles.length) state.puzzles.push(samplePuzzle());
+  if (!added && !replaced) {
+    promptResult = msg('err', 'Nothing new was added.', ['Every puzzle in this reply is already in the book.']);
+    renderPromptStep();
     return;
   }
 
-  wrap.hidden = false;
-  bulkBlocks.forEach((block, index) => {
-    const row = document.createElement('label');
-    row.className = 'bulk-row' + (block.tooFew ? ' too-few' : '');
-    const title = block.title || '(untitled)';
-    const countLabel = `${block.entries.length} word${block.entries.length === 1 ? '' : 's'}`;
-    const flag = block.tooFew ? ' ⚠️ quá ít, bỏ qua' : '';
-    row.innerHTML = `
-      <input type="checkbox" data-bulk-idx="${index}" ${block.selected && !block.tooFew ? 'checked' : ''} ${block.tooFew ? 'disabled' : ''} />
-      <span class="bulk-title">${escapeHtml(title)}${flag}</span>
-      <span class="word-count">${escapeHtml(countLabel)}</span>
-    `;
-    const cb = row.querySelector('input');
-    cb.addEventListener('change', () => {
-      bulkBlocks[index].selected = cb.checked;
-      updateAddBulkButton();
-    });
-    list.appendChild(row);
-  });
+  replyDraft = '';
+  selId = firstId;
+  await generateAll('missing');
 
-  const warns = (extraWarnings || []).slice();
-  if (!bulkBlocks.some((b) => !b.tooFew)) {
-    warns.push('No puzzle blocks with ≥ 3 valid WORD | CLUE pairs');
-  }
-  warnEl.textContent = warns.join(' · ');
-  updateAddBulkButton();
+  const heads = [];
+  if (added) heads.push(`Added ${plural(added, 'puzzle')}.`);
+  if (replaced) heads.push(`Replaced ${plural(replaced, 'puzzle')}.`);
+  const notes = parsed.warnings.slice();
+  if (hadSample) notes.push('The sample puzzle was taken out.');
+  const touched = good.map(existing).filter(Boolean);
+  const left = touched.reduce((n, p) => n + (p.result ? p.result.unplaced.length : 0), 0);
+  if (left) notes.push(`${plural(left, 'word')} did not fit a grid and stayed out. You can see which in step 3.`);
+  const total = realPuzzles().length;
+  if (total >= state.settings.puzzleCount) notes.push('Every puzzle is written. Look through them in step 3, then download in step 4.');
+  promptResult = msg('ok', heads.join(' '), notes);
+  promptSel = null;
+  renderPromptStep();
+  const idx = indexOfId(firstId);
+  if (idx >= 0) goToPuzzle(idx);
 }
 
-function showToast(message) {
+/* ================= modal and toast (same parts as the other makers) ================= */
+
+function confirmDialog({ title, text, items, ok, cancel, danger }) {
+  return new Promise((resolve) => {
+    const back = $('modal');
+    const prevFocus = document.activeElement;
+    $('modalTitle').textContent = title;
+    const body = $('modalBody');
+    body.textContent = '';
+    if (text) body.appendChild(h('p', null, text));
+    if (items && items.length) body.appendChild(h('ul', { class: 'msg-list' }, items.map((t) => h('li', null, t))));
+    const acts = $('modalActions');
+    acts.textContent = '';
+    const no = h('button', { type: 'button', class: 'btn' }, cancel || 'Cancel');
+    const yes = h('button', { type: 'button', class: `btn btn-primary${danger ? ' danger' : ''}` }, ok || 'OK');
+    acts.append(no, yes);
+
+    function close(v) {
+      back.hidden = true;
+      document.removeEventListener('keydown', onKey, true);
+      back.removeEventListener('mousedown', onBack);
+      if (prevFocus && prevFocus.focus) prevFocus.focus();
+      resolve(v);
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close(false);
+      } else if (e.key === 'Tab') {
+        const f = [...back.querySelectorAll('button, [href], input, select, textarea')];
+        const i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) {
+          e.preventDefault();
+          f[f.length - 1].focus();
+        } else if (!e.shiftKey && i === f.length - 1) {
+          e.preventDefault();
+          f[0].focus();
+        }
+      }
+    }
+    function onBack(e) {
+      if (e.target === back) close(false);
+    }
+    no.addEventListener('click', () => close(false));
+    yes.addEventListener('click', () => close(true));
+    document.addEventListener('keydown', onKey, true);
+    back.addEventListener('mousedown', onBack);
+    back.hidden = false;
+    yes.focus();
+  });
+}
+
+let toastTimer = null;
+function toast(message, opts) {
+  const o = opts || {};
   const el = $('toast');
-  el.textContent = message;
-  el.hidden = false;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.hidden = true;
-  }, 2800);
-}
-
-function scrollToPuzzleId(id) {
-  const card = document.querySelector(`.puzzle-card[data-id="${id}"]`);
-  if (!card) return;
-  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-async function addBulkPuzzles() {
-  const chosen = bulkBlocks.filter((b) => b.selected && !b.tooFew);
-  if (!chosen.length) return;
-
-  const mode = $('bulkImportMode').value;
-  if (mode === 'replace') {
-    if (!confirm('Replace all existing puzzles with the selected ones?')) return;
-    state.puzzles = [];
+  const act = $('toastAction');
+  $('toastText').textContent = message;
+  el.classList.toggle('error', !!o.error);
+  act.hidden = !o.action;
+  act.onclick = null;
+  if (o.action) {
+    act.textContent = o.action;
+    act.onclick = () => {
+      el.classList.remove('show');
+      clearTimeout(toastTimer);
+      o.onAction();
+    };
   }
-
-  const firstId = uid();
-  chosen.forEach((block, i) => {
-    state.puzzles.push({
-      id: i === 0 ? firstId : uid(),
-      title: block.title || '',
-      raw: block.raw || '',
-      entries: [],
-      result: null,
-    });
-  });
-
-  // Close modal first, show busy overlay, then generate (skip early full list render)
-  $('promptModal').classList.remove('open');
-  const n = chosen.length;
-  setBusy(true, `Adding ${n} puzzle${n === 1 ? '' : 's'}…`, 0);
-  await yieldToUi();
-
-  await generateAll();
-  scrollToPuzzleId(firstId);
-  showToast(n === 1 ? 'Added 1 puzzle' : `Added ${n} puzzles`);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), o.action ? 7000 : o.error ? 5000 : 3000);
 }
 
-function syncMaxLenFromGrid() {
-  const maxGrid = Number(state.settings.maxGrid) || 13;
-  const hardCap = Math.max(3, maxGrid - 1);
-  // Soft cap 8 — longer words are the main cause of unplaced skips
-  const suggested = Math.min(8, hardCap);
-  const current = Number($('p2Max').value) || suggested;
-  if (current > hardCap || current > 8) {
-    $('p2Max').value = String(suggested);
-  }
-}
-
-function prompt0Text() {
-  const audience = $('p0Audience').value.trim();
-  const num = $('p0Num').value || '10';
-  return `You are a KDP market researcher for crossword puzzle books.
-
-AUDIENCE: ${audience}
-
-List exactly ${num} crossword puzzle book topics for this audience.
-
-Each topic must:
-- be narrow enough to be one whole book, broad enough for 50+ puzzles
-- avoid trademarks, brand names, and copyrighted titles
-
-OUTPUT — repeat this 3-line block ${num} times, blank line between blocks:
-
-TOPIC: <book title as it would appear on the cover>
-WHY: <one sentence, why this audience buys it>
-KEYWORDS: <three phrases a shopper would type into Amazon search>
-
-Output nothing else. No numbering, no intro, no closing text, no code fences.`;
-}
-
-function prompt1Text() {
-  const topicBlock = normalizeTopicBlockText($('p1TopicBlock').value);
-  const num = $('p1Num').value || '50';
-  return `You are a crossword puzzle book editor.
-
-TOPIC BLOCK:
-${topicBlock}
-
-Using the TOPIC as the theme, the WHY as the emotional angle, and the
-KEYWORDS as a guide to who is reading, list exactly ${num}
-sub-topics for this book.
-
-Each sub-topic must:
-- yield at least 20 related single words
-- not overlap with the others
-- be instantly recognisable to this audience
-
-OUTPUT — one per line, exactly this format:
-
-SUBTOPIC: <name>
-
-Output nothing else. No numbering, no intro, no closing text, no code fences.`;
-}
-
-function prompt2Text() {
-  const topicBlock = normalizeTopicBlockText($('p2TopicBlock').value);
-  const subtopics = $('p2Subtopics').value.trim();
-  const num = $('p2Num').value || '16';
-  const minLen = $('p2Min').value || '3';
-  const maxLen = $('p2Max').value || '8';
-  return `You are a crossword puzzle constructor for a freeform / criss-cross grid.
-
-TOPIC BLOCK:
-${topicBlock}
-
-SUBTOPICS:
-${subtopics}
-
-For EVERY subtopic listed above, generate exactly ${num} word/clue pairs
-that can ALL intersect on one compact grid (no leftovers).
-
-WORDS — packing rules (critical):
-- A-Z only, ALL CAPS, single tokens. No spaces, hyphens, apostrophes,
-  numbers, or accents. (Write NEWYORK not NEW YORK.)
-- Length ${minLen}-${maxLen} letters ONLY. Prefer 4–6 letters.
-- At least ${Math.max(8, Math.floor(Number(num) * 0.6))} words must be 4–6 letters.
-- At most 2 words may be longer than 7 letters.
-- Real everyday words or very common short names. No trademarks.
-- No duplicates within a subtopic.
-- Favour common letters (A E I O R S T N L). Avoid rare letters (J Q X Z)
-  unless the word is short and highly thematic.
-- Every word must share at least 2 letter-types with two other words
-  in the same list (so they can cross).
-- Prefer words that cross easily: ROUTE, DINER, MAP, RADIO, TRAIL —
-  not long compounds like FERRISWHEEL, GUARDRAIL, BARBERSHOP.
-
-CLUES:
-- Maximum ${$('p2ClueMax').value} characters, one line each.
-- Plain descriptive style, no cryptic wordplay.
-- Never contain the answer word or any part of it.
-- Difficulty: ${$('p2Diff').value}.
-- Written for the audience implied by the KEYWORDS above.
-
-OUTPUT — repeat this block once per subtopic, in the same order,
-separated by one blank line:
-
-PUZZLE: <subtopic name, copied exactly>
-WORD | Clue text
-WORD | Clue text
-...
-
-Output nothing else. No numbering, no intro, no closing text, no code fences.
-Do not stop early — cover all subtopics listed.`;
-}
-
-function refreshPromptOut() {
-  if (promptTab === '0') $('promptOut').value = prompt0Text();
-  else if (promptTab === '1') $('promptOut').value = prompt1Text();
-  else $('promptOut').value = prompt2Text();
-}
-
-function showPromptTab(tab) {
-  promptTab = String(tab);
-  document.querySelectorAll('.tabs button').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tab === promptTab);
-  });
-  $('promptTab0').hidden = promptTab !== '0';
-  $('promptTab1').hidden = promptTab !== '1';
-  $('promptTab2').hidden = promptTab !== '2';
-  $('promptPaste0').hidden = promptTab !== '0';
-  $('promptPaste1').hidden = promptTab !== '1';
-  $('promptPaste2').hidden = promptTab !== '2';
-  if (promptTab === '2') {
-    syncMaxLenFromGrid();
-    parsedSubtopics = parseSubtopics($('p2Subtopics').value);
-    syncSubtopicCountLabels();
-  }
-  refreshPromptOut();
-}
-
-function carryTopicToTab1() {
-  const selIdx = $('p0BlockSelect').value;
-  if (selIdx !== '' && parsedTopicBlocks[Number(selIdx)]) {
-    setTopicBlockEverywhere(formatTopicBlock(parsedTopicBlocks[Number(selIdx)]));
-  } else if ($('p1TopicBlock').value.trim()) {
-    setTopicBlockEverywhere($('p1TopicBlock').value);
-  }
-}
-
-function carrySubToTab2() {
-  setTopicBlockEverywhere($('p1TopicBlock').value);
-  if ($('p1Paste').value.trim()) {
-    onPastePrompt1();
-  } else if ($('p2Subtopics').value.trim()) {
-    parsedSubtopics = parseSubtopics($('p2Subtopics').value);
-    syncSubtopicCountLabels();
-  }
-}
-
-function initPromptHelper() {
-  fillAudienceSelect($('p0AudiencePreset'));
-  $('p0AudiencePreset').value = '0';
-  applyAudiencePreset();
-  rebuildTopicBlockSelect();
-  syncSubtopicCountLabels();
-  updateAddBulkButton();
-}
+/* ================= wiring ================= */
 
 function initFormControls() {
-  const trimSel = $('trimSize');
+  renderThemeIdeas();
+  const sel = $('trimSize');
   TRIM_SIZES.forEach((t) => {
-    const opt = document.createElement('option');
-    opt.value = t.id;
-    opt.textContent =
-      t.id === 'a4'
-        ? `8.27 × 11.69 (A4)`
-        : `${t.w} × ${t.h}`;
-    if (t.id === '8.5x11') opt.selected = true;
-    trimSel.appendChild(opt);
+    const label = t.id === 'a4' ? 'A4 (8.27 × 11.69 in)' : `${t.w} × ${t.h} in`;
+    sel.appendChild(h('option', { value: t.id }, t.id === '8.5x11' ? `${label}, most popular` : label));
   });
-
+  sel.value = '8.5x11';
 }
 
 function bindEvents() {
-  [
-    'puzzleTitleFormat',
-    'answerKey',
-    'answersPerPage',
-    'pageNumbers',
-  ].forEach((id) => {
-    $(id).addEventListener('change', refreshPlanAndPreview);
-  });
+  for (const n of [1, 2, 3, 4]) {
+    $(`step${n}`).querySelector('.step-head').addEventListener('click', () => openStep(openStepNo === n ? 0 : n));
+  }
+  document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openStep(Number(b.dataset.open))));
 
-  // Trim / bleed change the auto maxGrid — regenerate so boards stay in safe area
-  ['trimSize', 'bleed'].forEach((id) => {
+  // Step 1
+  ['bookTitle', 'puzzleTitleFormat', 'theme', 'puzzleCount'].forEach((id) => $(id).addEventListener('input', refreshSoon));
+  ['titlePage', 'answerKey', 'pageNumbers'].forEach((id) =>
     $(id).addEventListener('change', () => {
-      readSettingsFromForm();
-      syncMaxLenFromGrid();
-      if (promptTab === '2') refreshPromptOut();
-      generateAll().catch((e) => alert(e.message || String(e)));
+      syncAnswerFields();
+      refresh();
+    })
+  );
+  document.querySelectorAll('#answersPer [data-per]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setAnswersPer(Number(b.dataset.per));
+      refresh();
+    })
+  );
+  // Trim and bleed change the biggest grid that fits: rebuild only grids that no longer fit
+  ['trimSize', 'bleed'].forEach((id) =>
+    $(id).addEventListener('change', () => {
+      syncAnswerFields();
+      plan = null;
+      generateAll('oversized');
+    })
+  );
+
+  // Step 2
+  $('btnAddPuzzle').addEventListener('click', addPuzzle);
+  $('edTitle').addEventListener('input', () => {
+    const p = selected();
+    p.title = $('edTitle').value;
+    p.sample = false;
+    updateRow(p);
+    refreshSoon();
+  });
+  $('edWords').addEventListener('input', () => {
+    const p = selected();
+    p.raw = $('edWords').value;
+    p.sample = false;
+    p.pending = true;
+    parsePuzzle(p);
+    updateRow(p);
+    renderEditorStatus(p);
+    scheduleRegen(p.id);
+  });
+  $('edWords').addEventListener('focus', () => goToPuzzle(indexOfId(selId)));
+  $('btnRegen').addEventListener('click', () => {
+    const p = selected();
+    generateOne(p, randomSeed());
+    updateRow(p);
+    refresh();
+    goToPuzzle(indexOfId(p.id));
+  });
+  $('btnDuplicate').addEventListener('click', duplicateSelected);
+  $('btnGenerateAll').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'New layouts for every puzzle?',
+      text: 'Each grid gets a fresh arrangement. Words and clues stay the same.',
+      ok: 'Make new layouts',
     });
+    if (ok) generateAll('all');
   });
 
-  $('btnAddPuzzle').addEventListener('click', () => {
-    state.puzzles.push({
-      id: uid(),
-      title: '',
-      raw: '',
-      entries: [],
-      result: null,
-    });
-    renderPuzzleList();
-    refreshPlanAndPreview();
-  });
-  $('btnGenerateAll').addEventListener('click', () => generateAll());
+  // Step 3, toolbar, project bar
   $('btnDownload').addEventListener('click', downloadPdf);
-  $('btnExportJson').addEventListener('click', exportJson);
-  $('btnImportJson').addEventListener('click', () => $('importFile').click());
-  $('importFile').addEventListener('change', (e) => {
+  $('btnDownload2').addEventListener('click', downloadPdf);
+  $('btnExport').addEventListener('click', exportJson);
+  $('btnImport').addEventListener('click', () => $('fileImport').click());
+  $('fileImport').addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];
     if (f) importJson(f);
     e.target.value = '';
   });
+  $('btnStartOver').addEventListener('click', startOver);
 
-  $('btnPrev').addEventListener('click', () => {
-    currentPage = Math.max(1, currentPage - 1);
-    $('pageInput').value = String(currentPage);
-    renderPreview();
-  });
-  $('btnNext').addEventListener('click', () => {
-    currentPage = Math.min(plan ? plan.pageCount : 1, currentPage + 1);
-    $('pageInput').value = String(currentPage);
-    renderPreview();
-  });
-  $('pageInput').addEventListener('change', () => {
-    currentPage = Math.max(
-      1,
-      Math.min(plan ? plan.pageCount : 1, Number($('pageInput').value) || 1)
-    );
-    $('pageInput').value = String(currentPage);
-    renderPreview();
-  });
-  $('showMargins').addEventListener('change', renderPreview);
-  $('btnFit').addEventListener('click', () => {
-    fitMode = !fitMode;
-    renderPreview();
-  });
-
+  // Keyboard: flip spreads and zoom, unless typing or a dialog is open
   document.addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) {
-      return;
-    }
-    if (e.key === 'ArrowLeft') $('btnPrev').click();
-    if (e.key === 'ArrowRight') $('btnNext').click();
-  });
-
-  document.addEventListener('click', () => {
-    document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open'));
-  });
-
-  $('btnPromptHelper').addEventListener('click', () => {
-    $('promptModal').classList.add('open');
-    showPromptTab(promptTab);
-  });
-  $('btnClosePrompt').addEventListener('click', () => {
-    $('promptModal').classList.remove('open');
-  });
-  document.querySelectorAll('.tabs button').forEach((btn) => {
-    btn.addEventListener('click', () => showPromptTab(btn.dataset.tab));
-  });
-
-  $('p0AudiencePreset').addEventListener('change', () => {
-    applyAudiencePreset();
-    refreshPromptOut();
-  });
-
-  $('p0Paste').addEventListener('input', onPastePrompt0);
-  $('p0Paste').addEventListener('change', onPastePrompt0);
-  $('p0BlockSelect').addEventListener('change', applyChosenTopicBlock);
-
-  $('p1Paste').addEventListener('input', onPastePrompt1);
-  $('p1Paste').addEventListener('change', onPastePrompt1);
-
-  $('p2Paste').addEventListener('input', onPastePrompt2);
-  $('p2Paste').addEventListener('change', onPastePrompt2);
-  $('btnAddBulkPuzzles').addEventListener('click', () => {
-    addBulkPuzzles().catch((e) => alert(e.message || String(e)));
-  });
-
-  $('btnSkipTopic').addEventListener('click', () => {
-    // Spec: skip tab 0 — user types TOPIC BLOCK on tab 1
-    showPromptTab('1');
-    $('p1TopicBlock').focus();
-  });
-  $('btnNextFrom0').addEventListener('click', () => {
-    carryTopicToTab1();
-    showPromptTab('1');
-  });
-  $('btnNextFrom1').addEventListener('click', () => {
-    carrySubToTab2();
-    showPromptTab('2');
-  });
-
-  [
-    'p0Audience',
-    'p0Num',
-    'p1TopicBlock',
-    'p1Num',
-    'p2TopicBlock',
-    'p2Subtopics',
-    'p2Num',
-    'p2Min',
-    'p2Max',
-    'p2Diff',
-    'p2ClueMax',
-  ].forEach((id) => {
-    $(id).addEventListener('input', refreshPromptOut);
-    $(id).addEventListener('change', refreshPromptOut);
-  });
-
-  // Keep TOPIC BLOCK in sync across tabs 1 & 2
-  $('p1TopicBlock').addEventListener('input', () => {
-    $('p2TopicBlock').value = $('p1TopicBlock').value;
-  });
-  $('p2TopicBlock').addEventListener('input', () => {
-    $('p1TopicBlock').value = $('p2TopicBlock').value;
-  });
-
-  // Editing SUBTOPICS by hand keeps the parsed count in sync
-  $('p2Subtopics').addEventListener('input', () => {
-    parsedSubtopics = parseSubtopics($('p2Subtopics').value);
-    syncSubtopicCountLabels();
-  });
-
-  $('btnCopyPrompt').addEventListener('click', async () => {
-    const text = $('promptOut').value;
-    try {
-      await navigator.clipboard.writeText(text);
-      $('btnCopyPrompt').textContent = 'Copied!';
-      setTimeout(() => {
-        $('btnCopyPrompt').textContent = 'Copy prompt';
-      }, 1200);
-    } catch {
-      $('promptOut').select();
-      document.execCommand('copy');
+    if (isTyping(e.target) || !$('modal').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'PageDown' || (e.key === 'ArrowRight' && e.target === pv.wrap)) {
+      e.preventDefault();
+      previewStep(1);
+    } else if (e.key === 'PageUp' || (e.key === 'ArrowLeft' && e.target === pv.wrap)) {
+      e.preventDefault();
+      previewStep(-1);
+    } else if (e.target === pv.wrap && (e.key === '+' || e.key === '=')) {
+      e.preventDefault();
+      setZoom(pv.zoom * 1.2);
+    } else if (e.target === pv.wrap && e.key === '-') {
+      e.preventDefault();
+      setZoom(pv.zoom / 1.2);
     }
   });
 }
 
-function boot() {
+/** Interface fonts (shared Bonus4U set) and the PDF font for the page preview. */
+function registerFonts() {
+  if (!window.FontFace || !document.fonts) return Promise.resolve();
+  const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+  const faces = [];
+  const cx = window.CX_FONT_DATA;
+  if (cx) {
+    const names = { serif: 'CXSerif', serifBold: 'CXSerifBold', sans: 'CXSans', sansBold: 'CXSansBold' };
+    for (const [key, css] of Object.entries(names)) if (cx[key]) faces.push(new FontFace(css, bytes(cx[key].data)));
+  }
+  if (hasFonts()) {
+    faces.push(new FontFace('CW Sans', bytes(FONT_REGULAR_B64), { weight: '400' }));
+    faces.push(new FontFace('CW Sans', bytes(FONT_BOLD_B64), { weight: '700' }));
+  }
+  return Promise.all(
+    faces.map((f) => {
+      document.fonts.add(f);
+      return f.load().catch(() => null);
+    })
+  );
+}
+
+async function boot() {
   initFormControls();
-  initPromptHelper();
-  state.settings.seed = randomSeed();
+  restoreAutosave();
   writeSettingsToForm();
   bindEvents();
+  previewInit();
+  await registerFonts();
+  $('loading').hidden = true;
   renderPuzzleList();
-  generateAll().then(() => {
-    // Expose self-test for console
-    window.runSelfTest = function () {
-      const r = runSelfTest(state.puzzles);
-      console.log(r.report.join('\n'));
-      console.log(`Pass ${r.pass} / Fail ${r.fail}`);
-      return r;
-    };
-    window.__crosswordState = state;
-    window.__crosswordPlan = () => plan;
-  });
+  renderEditor();
+  await generateAll('missing');
+  window.runSelfTest = function () {
+    const r = runSelfTest(state.puzzles);
+    console.log(r.report.join('\n'));
+    console.log(`Pass ${r.pass} / Fail ${r.fail}`);
+    return r;
+  };
+  window.__crosswordState = state;
+  window.__crosswordPlan = () => plan;
 }
 
 if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { state, generateAll, boot };
+  module.exports = { state, generateAll, boot, puzzleTitle };
 }

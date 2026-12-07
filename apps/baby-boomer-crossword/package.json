@@ -1,0 +1,9 @@
+{
+  "name": "baby-boomer-crossword",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node scripts/selftest-node.js"
+  }
+}

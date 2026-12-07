@@ -2,8 +2,9 @@
 
 const { mulberry32, hashSeed, shuffle, pickBest } = require('./rng');
 
-function emptyGrid(n) {
-  return Array.from({ length: n }, () => Array(n).fill(null));
+function emptyGrid(rows, cols) {
+  const c = cols == null ? rows : cols;
+  return Array.from({ length: rows }, () => Array(c).fill(null));
 }
 
 function cloneGrid(grid) {
@@ -44,6 +45,7 @@ function isValidPlacement(grid, word, row, col, dir, opts) {
   if (!isEmpty(grid, endR + dr, endC + dc)) return false;
 
   let intersections = 0;
+  let prevFilled = false;
 
   for (let i = 0; i < len; i++) {
     const r = row + dr * i;
@@ -53,8 +55,13 @@ function isValidPlacement(grid, word, row, col, dir, opts) {
 
     if (existing != null) {
       if (existing !== ch) return false;
+      // Two filled cells in a row along this direction means we would run
+      // along (and swallow) an existing parallel word — never a crossing.
+      if (prevFilled) return false;
+      prevFilled = true;
       intersections++;
     } else {
+      prevFilled = false;
       // Orthogonal neighbors must be empty (no parallel adjacency)
       if (dir === 'A') {
         if (!isEmpty(grid, r - 1, c)) return false;
@@ -131,10 +138,11 @@ function scorePlacement(grid, word, row, col, dir, maxGrid) {
   const after = boundingBox(tmp);
   const bboxGrowth = after.rows + after.cols - (before.rows + before.cols);
 
-  const center = (maxGrid - 1) / 2;
+  const centerR = (maxGrid.rows - 1) / 2;
+  const centerC = (maxGrid.cols - 1) / 2;
   const midR = row + (dr * (word.length - 1)) / 2;
   const midC = col + (dc * (word.length - 1)) / 2;
-  const manhattan = Math.abs(midR - center) + Math.abs(midC - center);
+  const manhattan = Math.abs(midR - centerR) + Math.abs(midC - centerC);
 
   // Balance Across vs Down is applied by caller via acrossCount/downCount
   return {
@@ -162,16 +170,13 @@ function findCandidates(grid, word, placed, maxGrid) {
     for (let i = 0; i < word.length; i++) {
       for (let j = 0; j < p.word.length; j++) {
         if (word[i] !== p.word[j]) continue;
-        // Place perpendicular at intersection
+        // Crossings are always perpendicular. (Same-direction overlap would
+        // merge two answers into one run and leave a clue without a number.)
         if (p.dir === 'A') {
           tryAdd(p.row - i, p.col + j, 'D');
         } else {
           tryAdd(p.row + j, p.col - i, 'A');
         }
-        // Also allow same-direction extension only via shared letters
-        // (perpendicular is preferred; same dir rarely valid due to before/after)
-        if (p.dir === 'A') tryAdd(p.row, p.col + j - i, 'A');
-        else tryAdd(p.row + j - i, p.col, 'D');
       }
     }
   }
@@ -313,22 +318,31 @@ function stripUndoCells(placed) {
   }));
 }
 
-function firstWordCandidates(word, maxGrid) {
-  const mid = Math.floor(maxGrid / 2);
-  const acrossCol = Math.max(0, Math.floor((maxGrid - word.length) / 2));
-  const downRow = Math.max(0, Math.floor((maxGrid - word.length) / 2));
-  const out = [
-    { row: mid, col: acrossCol, dir: 'A', raw: 0 },
-    { row: downRow, col: mid, dir: 'D', raw: 0 },
-  ];
-  // A few near-center offsets so retries explore different skeletons
-  for (const d of [-1, 1, -2, 2]) {
-    const col = Math.max(0, Math.min(maxGrid - word.length, acrossCol + d));
-    out.push({ row: mid, col, dir: 'A', raw: -Math.abs(d) });
-    const row = Math.max(0, Math.min(maxGrid - word.length, downRow + d));
-    out.push({ row, col: mid, dir: 'D', raw: -Math.abs(d) });
+function firstWordCandidates(word, board) {
+  const { rows, cols } = board;
+  const midR = Math.floor(rows / 2);
+  const midC = Math.floor(cols / 2);
+  const acrossCol = Math.floor((cols - word.length) / 2);
+  const downRow = Math.floor((rows - word.length) / 2);
+  const out = [];
+  // Across first on wide boards, down first on tall ones
+  const acrossFirst = cols >= rows;
+  for (const d of [0, -1, 1, -2, 2]) {
+    const a = { row: midR, col: Math.min(cols - word.length, acrossCol + d), dir: 'A', raw: -Math.abs(d) };
+    const dn = { row: Math.min(rows - word.length, downRow + d), col: midC, dir: 'D', raw: -Math.abs(d) };
+    if (acrossFirst) out.push(a, dn);
+    else out.push(dn, a);
   }
-  return out;
+  // Only starts that fit on the board (a long word may not fit vertically)
+  const seen = new Set();
+  return out.filter((c) => {
+    const key = `${c.row},${c.col},${c.dir}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    const endR = c.row + (c.dir === 'D' ? word.length - 1 : 0);
+    const endC = c.col + (c.dir === 'A' ? word.length - 1 : 0);
+    return c.row >= 0 && c.col >= 0 && endR < rows && endC < cols;
+  });
 }
 
 /**
@@ -342,17 +356,17 @@ function attemptGenerate(entries, maxGrid, rng, timeBudgetMs) {
 
   if (!words.length) {
     return {
-      grid: emptyGrid(maxGrid),
+      grid: emptyGrid(maxGrid.rows, maxGrid.cols),
       placed: [],
       unplaced: [],
-      rows: maxGrid,
-      cols: maxGrid,
+      rows: maxGrid.rows,
+      cols: maxGrid.cols,
     };
   }
 
   // --- Phase 1: full solve (no skips) ---
   {
-    const grid = emptyGrid(maxGrid);
+    const grid = emptyGrid(maxGrid.rows, maxGrid.cols);
     const placed = [];
 
     function dfsFull(idx) {
@@ -395,7 +409,7 @@ function attemptGenerate(entries, maxGrid, rng, timeBudgetMs) {
 
   // --- Phase 2: DFS with forced-skip only (no candidates → skip, keep searching) ---
   {
-    const grid = emptyGrid(maxGrid);
+    const grid = emptyGrid(maxGrid.rows, maxGrid.cols);
     const placed = [];
     let bestPlaced = null;
     let bestUnplaced = words.map((w) => w.word);
@@ -444,7 +458,7 @@ function attemptGenerate(entries, maxGrid, rng, timeBudgetMs) {
     dfsMax(0, []);
 
     if (bestPlaced && bestPlaced.length) {
-      const g = emptyGrid(maxGrid);
+      const g = emptyGrid(maxGrid.rows, maxGrid.cols);
       for (const p of bestPlaced) placeWord(g, p.word, p.row, p.col, p.dir);
       return { grid: g, placed: bestPlaced, unplaced: bestUnplaced };
     }
@@ -455,7 +469,7 @@ function attemptGenerate(entries, maxGrid, rng, timeBudgetMs) {
 
 function greedyGenerate(entries, maxGrid, rng) {
   const words = orderWords(entries, rng);
-  const grid = emptyGrid(maxGrid);
+  const grid = emptyGrid(maxGrid.rows, maxGrid.cols);
   const placed = [];
   const unplaced = [];
 
@@ -466,6 +480,9 @@ function greedyGenerate(entries, maxGrid, rng) {
   const first = words[0];
   const starters = firstWordCandidates(first.word, maxGrid);
   const start = starters[0];
+  if (!start) {
+    return { grid, placed, unplaced: words.map((w) => w.word) };
+  }
   placeWord(grid, first.word, start.row, start.col, start.dir);
   placed.push({
     word: first.word,
@@ -550,13 +567,15 @@ function isBetterResult(a, b) {
   return a.rows < b.rows;
 }
 
-/**
- * Generate a freeform crossword with DFS + retries.
- * Board size is capped at maxGrid (KDP safe-area fit at preferred cell size).
- */
-function generateCrossword(entries, maxGrid, seed) {
-  const baseSeed = seed >>> 0 || 1;
-  const board = Math.max(5, maxGrid | 0);
+function normalizeBoard(b) {
+  if (b && typeof b === 'object') {
+    return { rows: Math.max(5, b.rows | 0), cols: Math.max(5, b.cols | 0) };
+  }
+  const n = Math.max(5, b | 0);
+  return { rows: n, cols: n };
+}
+
+function searchBoard(entries, board, baseSeed) {
   const n = (entries && entries.length) || 0;
   // Per-attempt + total caps so bulk generate stays responsive
   const budgetMs = Math.min(280, 100 + n * 12);
@@ -566,14 +585,31 @@ function generateCrossword(entries, maxGrid, seed) {
 
   for (let attempt = 0; attempt < 16; attempt++) {
     if (Date.now() - tStart > maxTotalMs) break;
-    const rng = mulberry32((baseSeed + board * 131 + attempt * 9973) >>> 0 || 1);
+    const rng = mulberry32((baseSeed + board.rows * 131 + board.cols * 17 + attempt * 9973) >>> 0 || 1);
     const raw = attemptGenerate(entries, board, rng, budgetMs);
     const result = finalizeResult(raw);
     if (isBetterResult(result, best)) best = result;
     if (result.unplaced.length === 0) {
-      if (attempt >= 1 && result.rows <= Math.ceil(board * 0.9)) break;
+      if (attempt >= 1 && result.rows <= Math.ceil(board.rows * 0.9)) break;
       if (attempt >= 3) break;
     }
+  }
+  return best;
+}
+
+/**
+ * Generate a freeform crossword with DFS + retries.
+ * `maxGrid` is a number (square board) or { rows, cols }. A short, wide board
+ * keeps grid + large-print clues on one page; if it drops words, the full
+ * square board is tried too (clues then go on the facing page).
+ */
+function generateCrossword(entries, maxGrid, seed) {
+  const baseSeed = seed >>> 0 || 1;
+  const board = normalizeBoard(maxGrid);
+  let best = searchBoard(entries, board, baseSeed);
+  if (best && best.unplaced.length && board.rows < board.cols) {
+    const square = searchBoard(entries, { rows: board.cols, cols: board.cols }, baseSeed);
+    if (square && square.placed.length > best.placed.length) best = square;
   }
 
   return (

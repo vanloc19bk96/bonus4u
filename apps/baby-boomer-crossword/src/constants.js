@@ -38,21 +38,29 @@ const GUTTER_BRACKETS = [
   { min: 701, max: 828, gutter: 0.875 },
 ];
 
+const DEFAULT_TITLE_FORMAT = 'Puzzle {n}: {title}';
+
 const DEFAULT_SETTINGS = {
   bookTitle: '',
+  // what ChatGPT writes (step 2)
+  theme: 'Growing up in the 1950s and 60s',
+  audience: 'boomers',
+  level: 'easy',
+  puzzleCount: 40,
+  titlePage: false,
   trim: { w: 8.5, h: 11 },
   bleed: false,
   maxGrid: 13,
   cellSize: 0.45, // large print — fixed, not user-selectable
-  puzzleTitleFormat: 'Puzzle {n}',
+  puzzleTitleFormat: DEFAULT_TITLE_FORMAT,
   cluesColumns: 2,
   cluesPlacement: 'same',
   answerKey: true,
   answersPerPage: 4,
-    pageNumbers: true,
-    seed: 0, // set randomly at runtime
-    filledBlocks: false,
-  };
+  pageNumbers: true,
+  seed: 0, // set randomly at runtime
+  filledBlocks: false,
+};
 
 function gutterForPageCount(pageCount) {
   const n = Math.max(24, pageCount | 0);
@@ -89,6 +97,7 @@ if (typeof module !== 'undefined' && module.exports) {
     GRID_SIZES,
     CELL_SIZES,
     GUTTER_BRACKETS,
+    DEFAULT_TITLE_FORMAT,
     DEFAULT_SETTINGS,
     gutterForPageCount,
     maxPagesForTrim,

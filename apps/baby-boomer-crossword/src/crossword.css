@@ -1,0 +1,65 @@
+/* ---------- baby boomer crossword ---------- */
+.step-body .lead b { font-family: var(--ui-bold); }
+.answers-per .chips { margin-top: 0; }
+.check + .field, .check + .check { margin-top: 8px; }
+.next-step { margin-top: 14px; }
+
+/* puzzle list */
+.puzzles { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 9px; overflow-y: auto; max-height: 300px; background: #fff; }
+.puzzles:empty { display: none; }
+.puzzles li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 8px 7px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.puzzles li:last-child { border-bottom: 0; }
+.puzzles li:hover { background: #faf8f3; }
+.puzzles li.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.puzzles .no { font-family: var(--ui-bold); font-size: 12.5px; color: var(--muted); }
+.puzzles li.sel .no { color: var(--accent); }
+.puzzles .ct { min-width: 0; }
+.puzzles .ct b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.puzzles .ct .st { display: block; font-size: 12px; color: var(--muted); }
+.puzzles .st.ok { color: var(--ok); }
+.puzzles .st.warn { color: var(--warn); }
+.puzzles .st.bad { color: var(--bad); }
+.puzzles .acts { display: flex; gap: 2px; }
+.puzzles .acts button { width: 26px; height: 26px; padding: 0; border: 1px solid transparent; background: none; border-radius: 6px; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer; }
+.puzzles .acts button:hover:not(:disabled) { border-color: var(--line-2); background: #fff; color: var(--ink); }
+.puzzles .acts button.x:hover:not(:disabled) { border-color: #efc2b9; background: var(--bad-soft); color: var(--bad); }
+.puzzles .acts button:disabled { opacity: .3; cursor: default; }
+
+/* puzzle editor */
+.editor { margin: 12px 0 14px; padding: 12px 12px 4px; border: 1px solid var(--line-2); border-radius: 9px; background: #fff; }
+.editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.editor-head h3 { font-family: var(--ui-bold); font-size: 15px; }
+.editor-tools { display: flex; gap: 4px; }
+.textarea.words { min-height: 230px; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; line-height: 1.55; white-space: pre; overflow-x: auto; }
+.textarea.paste { font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; white-space: pre; overflow-x: auto; }
+.word-status { font-size: 13px; color: var(--ink-2); margin-bottom: 10px; }
+.word-status:empty { display: none; }
+.word-status .msg { margin: 6px 0 0; font-size: 13px; }
+.word-status .msg.warn { background: var(--warn-soft); color: var(--warn); }
+.word-status b { font-family: var(--ui-bold); }
+.bulk-replace { align-self: center; font-size: 13px; }
+details.peek { margin: 4px 0 6px; }
+details.peek > summary { font-size: 13.5px; color: var(--ink-2); }
+details.peek .hint { margin: 0 0 6px; }
+details.peek textarea { background: #fff; font-size: 12.5px; }
+
+/* checks */
+.checklist .link-btn { display: inline-block; margin-top: 2px; }
+.note h3 { font-family: var(--ui-bold); font-size: 13.5px; margin: 0 0 6px; }
+.note .warn-list { max-height: 220px; }
+.note .warn-list li { margin-bottom: 4px; }
+.note.info { background: var(--bg); }
+
+/* toast with an action (Undo) */
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast.show { pointer-events: auto; }
+.toast.error { background: var(--bad); }
+.toast-action { padding: 3px 10px; border: 1px solid rgba(255, 255, 255, .5); border-radius: 6px; background: none; color: #fff; font-family: var(--ui-bold); font-size: 13px; cursor: pointer; }
+.toast-action:hover { background: rgba(255, 255, 255, .14); }
+
+/* page preview */
+.page svg text { font-kerning: none; font-variant-ligatures: none; }
+.modal .msg-list { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-2); }
+.modal .msg-list li { margin-bottom: 4px; }
+.btn-primary.danger { background: var(--bad); border-color: var(--bad); }
+.btn-primary.danger:hover { background: #82200f; border-color: #82200f; }

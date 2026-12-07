@@ -90,18 +90,27 @@ function isNoiseLine(line) {
  *   warnings: string[]
  * }}
  */
+// "PUZZLE: Title", "PUZZLE 9: Title", "**Puzzle 9 – Title**", "### PUZZLE 9. Title"
+const PUZZLE_HEAD = /^[\s*#>_]*PUZZLE\b\s*(\d+)?\s*[:.\-–—)]\s*(.*)$/i;
+
+function parsePuzzleHead(line) {
+  const m = PUZZLE_HEAD.exec(String(line || ''));
+  if (!m) return null;
+  return { number: m[1] ? Number(m[1]) : null, title: m[2].replace(/[*_]+$/g, '').trim() };
+}
+
 function parsePrompt2Blocks(text, maxLen) {
   const lines = String(text || '').split(/\r?\n/);
   const starts = [];
   for (let i = 0; i < lines.length; i++) {
-    if (/^\s*PUZZLE:\s*/i.test(lines[i])) starts.push(i);
+    if (parsePuzzleHead(lines[i])) starts.push(i);
   }
 
   const outWarnings = [];
   /** @type {Array<{title:string, raw:string, entries:Array<{word:string,clue:string}>, warnings:string[], tooFew:boolean, selected:boolean}>} */
   const blocks = [];
 
-  function pushBlock(title, bodyLines) {
+  function pushBlock(title, bodyLines, number) {
     const kept = [];
     for (const line of bodyLines) {
       if (isNoiseLine(line)) continue;
@@ -112,10 +121,11 @@ function parsePrompt2Blocks(text, maxLen) {
     const tooFew = parsed.entries.length < 3;
     if (tooFew) {
       outWarnings.push(
-        `Skipped "${title || '(untitled)'}": only ${parsed.entries.length} valid pairs (< 3)`
+        `Skipped "${title || 'untitled'}": it needs at least 3 WORD | Clue lines (found ${parsed.entries.length})`
       );
     }
     blocks.push({
+      number: number == null ? null : number,
       title: title || '',
       raw,
       entries: parsed.entries,
@@ -135,13 +145,13 @@ function parsePrompt2Blocks(text, maxLen) {
   for (let b = 0; b < starts.length; b++) {
     const start = starts[b];
     const end = b + 1 < starts.length ? starts[b + 1] : lines.length;
-    const title = lines[start].replace(/^\s*PUZZLE:\s*/i, '').trim();
-    pushBlock(title, lines.slice(start + 1, end));
+    const head = parsePuzzleHead(lines[start]);
+    pushBlock(head.title, lines.slice(start + 1, end), head.number);
   }
 
   return { blocks, warnings: outWarnings };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { normalizeWord, parseWordList, parsePrompt2Blocks };
+  module.exports = { normalizeWord, parseWordList, parsePrompt2Blocks, parsePuzzleHead };
 }

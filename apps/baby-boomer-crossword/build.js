@@ -15,9 +15,12 @@ const MODULES = [
   ['constants', 'constants.js'],
   ['rng', 'rng.js'],
   ['parser', 'parser.js'],
+  ['prompts', 'prompts.js'],
   ['crossword', 'crossword.js'],
   ['selftest', 'selftest.js'],
+  ['typeset', 'typeset.js'],
   ['layout', 'layout.js'],
+  ['compose', 'compose.js'],
   ['validate', 'validate.js'],
   ['render-preview', 'render-preview.js'],
   ['render-pdf', 'render-pdf.js'],
@@ -38,29 +41,22 @@ ${cleaned}
 }
 
 function build() {
-  const css = fs.readFileSync(path.join(SRC, 'styles.css'), 'utf8');
+  const css =
+    fs.readFileSync(path.join(SRC, 'styles.css'), 'utf8') +
+    '\n' +
+    fs.readFileSync(path.join(SRC, 'crossword.css'), 'utf8');
   const body = fs.readFileSync(path.join(SRC, 'body.html'), 'utf8');
   const jspdf = fs.readFileSync(path.join(ASSETS, 'jspdf.umd.min.js'), 'utf8');
   const fonts = fs.readFileSync(path.join(ASSETS, 'fonts-b64.js'), 'utf8');
+  // Source Serif 4 + Source Sans 3 for the interface, same file as the other Bonus4U makers
+  const uiFonts = fs.readFileSync(path.join(ASSETS, 'cx-fonts.js'), 'utf8');
 
   let app = `
 var __modules = Object.create(null);
 var __cache = Object.create(null);
 function require(name) {
-  if (__cache[name]) return __cache[name].exports;
-  var aliases = {
-    './constants': './constants',
-    './rng': './rng',
-    './parser': './parser',
-    './crossword': './crossword',
-    './selftest': './selftest',
-    './layout': './layout',
-    './validate': './validate',
-    './render-preview': './render-preview',
-    './render-pdf': './render-pdf',
-    './ui': './ui'
-  };
-  var key = aliases[name] || name;
+  var key = name;
+  if (__cache[key]) return __cache[key].exports;
   if (typeof __modules[key] !== 'function') {
     throw new Error('Unknown module: ' + name);
   }
@@ -82,7 +78,8 @@ function require(name) {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Crossword Interior — KDP Puzzle Book Generator</title>
+<title>Baby Boomer Crossword</title>
+<meta name="color-scheme" content="light" />
 <style>
 ${css}
 </style>
@@ -94,6 +91,9 @@ ${jspdf}
 </script>
 <script>
 ${fonts}
+</script>
+<script>
+${uiFonts}
 </script>
 <script>
 ${app}

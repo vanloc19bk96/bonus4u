@@ -87,13 +87,17 @@ function testPuzzleResult(result) {
     }
   }
 
+  // Every answer has a printed number that matches its start cell
+  const starts = result.starts || {};
+  for (const p of placed) {
+    if (!p.number) {
+      errors.push(`Unnumbered answer: ${p.word}`);
+    } else if (starts[`${p.row},${p.col}`] !== p.number) {
+      errors.push(`Number mismatch for ${p.word}`);
+    }
+  }
+
   // No orphan segments ≥2
-  const known = new Set(
-    (across || [])
-      .concat(down || [])
-      .map((x) => `${x.number}:${x.word}`)
-  );
-  const placedKeys = new Set(placed.map((p) => `${p.dir}:${p.row},${p.col}:${p.word}`));
   for (const seg of collectSegments(grid)) {
     const word = readWord(grid, seg.row, seg.col, seg.dir, seg.len);
     const match = placed.find(
@@ -123,9 +127,26 @@ function testPuzzleResult(result) {
     errors.push('Across/Down count mismatch with placed');
   }
 
-  void known;
-  void placedKeys;
-  void isEmpty;
+  // Grid must be connected (one piece) so solvers can work from any entry
+  if (placed.length > 1) {
+    const filled = [];
+    for (let r = 0; r < grid.length; r++) {
+      for (let c = 0; c < grid[0].length; c++) if (grid[r][c] != null) filled.push(`${r},${c}`);
+    }
+    const seen = new Set([filled[0]]);
+    const stack = [filled[0]];
+    while (stack.length) {
+      const [r, c] = stack.pop().split(',').map(Number);
+      for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+        const k = `${nr},${nc}`;
+        if (!seen.has(k) && !isEmpty(grid, nr, nc)) {
+          seen.add(k);
+          stack.push(k);
+        }
+      }
+    }
+    if (seen.size !== filled.length) errors.push('Grid is not connected');
+  }
 
   return { ok: errors.length === 0, errors };
 }

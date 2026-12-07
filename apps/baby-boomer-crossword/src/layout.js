@@ -8,16 +8,29 @@ const {
   BLEED_IN,
   CONTENT_INSET_IN,
   PAGE_NUM_BAND_IN,
+  DEFAULT_TITLE_FORMAT,
   gutterForPageCount,
   pageSizePts,
 } = require('./constants');
+const { layoutClues } = require('./typeset');
 
+/**
+ * Heading for a puzzle. Tokens: {n} = number, {title} = puzzle title.
+ * When the puzzle has no title, {title} is dropped together with the
+ * separator next to it ("Puzzle {n}: {title}" → "Puzzle 3").
+ */
 function puzzleTitle(settings, puzzle, index) {
-  const n = index + 1;
-  const title = puzzle.title || '';
-  return String(settings.puzzleTitleFormat || 'Puzzle {n}')
-    .replace(/\{n\}/g, String(n))
-    .replace(/\{title\}/g, title || String(n));
+  const n = String(index + 1);
+  const title = String((puzzle && puzzle.title) || '').trim();
+  let fmt = String(settings.puzzleTitleFormat || DEFAULT_TITLE_FORMAT);
+  if (!title) {
+    fmt = fmt
+      .replace(/\s*[-–—:·|,]\s*\{title\}/g, '')
+      .replace(/\{title\}\s*[-–—:·|,]\s*/g, '')
+      .replace(/\{title\}/g, '');
+  }
+  const out = fmt.replace(/\{n\}/g, n).replace(/\{title\}/g, title).replace(/\s+/g, ' ').trim();
+  return out || `Puzzle ${n}`;
 }
 
 /**
@@ -32,29 +45,25 @@ function contentBox(pageIndex, opts) {
   let left = (isRecto ? gutter : outside) * PT;
   let right = (isRecto ? outside : gutter) * PT;
   let topPt = top * PT;
-  let bottomPt = bottom * PT;
+  const bottomPt = bottom * PT;
 
   // With bleed: shift content inward from outer/top bleed edges
   if (bleed) {
     const bleedPt = BLEED_IN * PT;
     topPt += bleedPt;
-    if (isRecto) {
-      right += bleedPt;
-    } else {
-      left += bleedPt;
-    }
+    if (isRecto) right += bleedPt;
+    else left += bleedPt;
   }
 
   const safe = {
     x: left,
     y: topPt,
     w: pageW - left - right,
-    h: pageH - topPt - bottomPt,
+    h: pageH - topPt - bottomPt - (bleed ? BLEED_IN * PT : 0),
   };
 
   const inset = CONTENT_INSET_IN * PT;
   const pageNumBand = PAGE_NUM_BAND_IN * PT;
-  // Page number baseline ~1/3 up from bottom of reserved band (still inside safe)
   const pageNumY = safe.y + safe.h - pageNumBand * 0.35;
 
   return {
@@ -68,49 +77,40 @@ function contentBox(pageIndex, opts) {
   };
 }
 
-function estimateClueLines(clue, colWidthPt, fontSizePt) {
-  // Approximate: average char width ~0.5em for sans
-  const avgChar = fontSizePt * 0.5;
-  const charsPerLine = Math.max(8, Math.floor(colWidthPt / avgChar));
-  const prefix = 4; // "12. "
-  const text = String(clue || '');
-  const totalChars = prefix + text.length;
-  return Math.max(1, Math.ceil(totalChars / charsPerLine));
+// Vertical rhythm of a puzzle page — shared with both renderers.
+const PUZZLE_TITLE_SIZE = 18;
+const PUZZLE_TITLE_MIN = 12;
+const PUZZLE_TITLE_BAND = 36; // title baseline at +18, grid starts at +36
+const PUZZLE_GAP_AFTER_GRID = 18;
+const PUZZLE_CLUE_BOTTOM_PAD = 6;
+const CLUES_PAGE_TOP = 36; // clue block starts here on a separate clues page
+const MIN_CELL_IN = 0.28;
+const LARGE_PRINT_CLUE_FONT = 13;
+const STANDARD_CLUE_FONT = 11.5;
+const MIN_CLUE_FONT = 11;
+
+function clueColumns(settings) {
+  return settings.cluesColumns === 1 ? 1 : 2;
 }
 
-// Match render-preview spacing: title baseline band + gap before grid
-const PUZZLE_TITLE_BAND = 36;
-const PUZZLE_GAP_AFTER_GRID = 16;
-const PUZZLE_CLUE_BOTTOM_PAD = 8;
-const MIN_CELL_IN = 0.28;
-const MIN_CLUE_FONT = 10;
+function cluesHeight(result, settings, box, font) {
+  return layoutClues(result, 0, 0, box.w, clueColumns(settings), font).height;
+}
 
-function cluesHeightForFont(result, settings, box, clueFont) {
-  const colCount = settings.cluesColumns === 1 ? 1 : 2;
-  const colW = (box.w - (colCount - 1) * 12) / colCount;
-  let acrossLines = 1;
-  let downLines = 1;
-  for (const c of result.across || []) {
-    acrossLines += estimateClueLines(c.clue, colW - 8, clueFont);
-  }
-  for (const c of result.down || []) {
-    downLines += estimateClueLines(c.clue, colW - 8, clueFont);
-  }
-  const lineH = clueFont * 1.35;
-  if (colCount === 2) return Math.max(acrossLines, downLines) * lineH;
-  return (acrossLines + downLines + 1) * lineH;
+function fontSteps(from, to) {
+  const out = [];
+  for (let f = from; f >= to - 1e-6; f -= 0.5) out.push(Math.round(f * 2) / 2);
+  return out;
 }
 
 /**
  * Largest odd grid that fits preferred cellSize inside KDP content/safe width.
- * Uses the wider of recto/verso gutters so every page stays inside margins.
  */
-function computeMaxGrid(settings, opts) {
+function measureBox(settings, opts) {
   const pageCount = (opts && opts.pageCount) || 24;
-  const gutter =
-    opts && opts.gutter != null ? opts.gutter : gutterForPageCount(pageCount);
+  const gutter = opts && opts.gutter != null ? opts.gutter : gutterForPageCount(pageCount);
   const { pageW, pageH } = pageSizePts(settings.trim, settings.bleed);
-  const box = contentBox(1, {
+  return contentBox(1, {
     pageW,
     pageH,
     gutter,
@@ -119,124 +119,116 @@ function computeMaxGrid(settings, opts) {
     bottom: BOTTOM_IN,
     bleed: !!settings.bleed,
   });
+}
+
+function computeMaxGrid(settings, opts) {
+  const box = measureBox(settings, opts);
   const cellIn = Math.max(MIN_CELL_IN, Number(settings.cellSize) || 0.45);
   let n = Math.floor(box.w / PT / cellIn);
   if (n % 2 === 0) n -= 1;
   return Math.max(9, Math.min(19, n));
 }
 
+/**
+ * Board for one puzzle: full width, but only as many rows as leave room for
+ * its clues at the large-print size, so grid + clues share one page without
+ * shrinking anything. Very long lists get a square board (facing-page clues).
+ */
+function boardForPuzzle(settings, entries, opts) {
+  const cols = computeMaxGrid(settings, opts);
+  const list = (entries || []).filter((e) => e && e.clue);
+  if (list.length < 3) return { rows: cols, cols };
+  const box = measureBox(settings, opts);
+  const cellIn = Math.max(MIN_CELL_IN, Number(settings.cellSize) || 0.45);
+  const font = cellIn >= 0.45 ? LARGE_PRINT_CLUE_FONT : STANDARD_CLUE_FONT;
+  // The busier clue column usually holds ~55% of the answers.
+  const heavy = list
+    .map((e) => e.clue)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, Math.ceil(list.length * 0.55))
+    .map((clue, i) => ({ number: list.length - i, clue }));
+  const cluesH = layoutClues({ across: heavy, down: [] }, 0, 0, box.w, clueColumns(settings), font).height;
+  const avail = box.h - PUZZLE_TITLE_BAND - PUZZLE_GAP_AFTER_GRID - PUZZLE_CLUE_BOTTOM_PAD - cluesH;
+  const rows = Math.floor(avail / (cellIn * PT));
+  if (rows < 7) return { rows: cols, cols };
+  return { rows: Math.min(cols, rows), cols };
+}
+
+/**
+ * Decide how a puzzle is laid out:
+ *  1) grid + clues on one page at the large-print cell size, shrinking the
+ *     clue font (13 → 11 pt) first;
+ *  2) then shrinking the cell a little (never below 85% of large print);
+ *  3) otherwise clues go on the facing page (mode 'next').
+ */
 function measurePuzzlePage(puzzle, settings, box, cellSizeIn) {
   const result = puzzle.result;
   if (!result) return { fits: false, cellSize: cellSizeIn, mode: 'same', overflow: true };
 
   const maxCellByWidth = box.w / result.cols / PT;
-  const widthReduced = cellSizeIn > maxCellByWidth + 0.001;
-  let cell = Math.min(cellSizeIn, maxCellByWidth);
-  const preferredFont = cellSizeIn >= 0.45 ? 12 : 11;
+  const maxCellByHeight = (box.h - PUZZLE_TITLE_BAND) / result.rows / PT;
+  const baseCell = Math.min(cellSizeIn, maxCellByWidth, maxCellByHeight);
+  const widthReduced = cellSizeIn > baseCell + 0.001;
+  const preferredFont = cellSizeIn >= 0.45 ? LARGE_PRINT_CLUE_FONT : STANDARD_CLUE_FONT;
+  const minCell = Math.max(MIN_CELL_IN, cellSizeIn * 0.85);
+  const fixed = PUZZLE_TITLE_BAND + PUZZLE_GAP_AFTER_GRID + PUZZLE_CLUE_BOTTOM_PAD;
 
-  function pack(cellSize) {
-    const gridH = result.rows * cellSize * PT;
-    const availableClues =
-      box.h - PUZZLE_TITLE_BAND - PUZZLE_GAP_AFTER_GRID - gridH - PUZZLE_CLUE_BOTTOM_PAD;
-    return { gridH, availableClues };
-  }
-
-  const placement = settings.cluesPlacement || 'same';
-  if (placement === 'next') {
-    const cluesH = cluesHeightForFont(result, settings, box, preferredFont);
-    const { gridH } = pack(cell);
+  function nextPage() {
+    const avail = box.h - CLUES_PAGE_TOP;
+    // A whole page for clues: go bigger than on shared pages (up to 16 pt)
+    for (const font of fontSteps(preferredFont + 3, MIN_CLUE_FONT)) {
+      const cluesH = cluesHeight(result, settings, box, font);
+      if (cluesH <= avail + 0.01) {
+        return { fits: true, cellSize: baseCell, mode: 'next', pages: 2, overflow: false, clueFont: font, cluesH, widthReduced };
+      }
+    }
+    const cluesH = cluesHeight(result, settings, box, MIN_CLUE_FONT);
     return {
-      fits: true,
-      cellSize: cell,
+      fits: false,
+      cellSize: baseCell,
       mode: 'next',
       pages: 2,
-      overflow: false,
-      clueFont: preferredFont,
-      gridH,
+      overflow: true,
+      warning: 'Too many clues — they run past the bottom margin. Remove a few words.',
+      clueFont: MIN_CLUE_FONT,
       cluesH,
       widthReduced,
     };
   }
 
-  // 1) Keep preferred cell; shrink clue font first (large-print cell stays intact)
-  for (let font = preferredFont; font >= MIN_CLUE_FONT; font--) {
-    const cluesH = cluesHeightForFont(result, settings, box, font);
-    const { gridH, availableClues } = pack(cell);
-    if (cluesH <= availableClues + 0.01) {
+  if ((settings.cluesPlacement || 'same') === 'next') return nextPage();
+
+  // 1) Keep the large-print cell; shrink clue font
+  const availAtBase = box.h - fixed - result.rows * baseCell * PT;
+  for (const font of fontSteps(preferredFont, MIN_CLUE_FONT)) {
+    const cluesH = cluesHeight(result, settings, box, font);
+    if (cluesH <= availAtBase + 0.01) {
+      return { fits: true, cellSize: baseCell, mode: 'same', pages: 1, overflow: false, clueFont: font, cluesH, widthReduced };
+    }
+  }
+
+  // 2) Smallest clue font; shrink cell slightly
+  {
+    const cluesH = cluesHeight(result, settings, box, MIN_CLUE_FONT);
+    const cellForClues = (box.h - fixed - cluesH) / result.rows / PT;
+    if (cellForClues >= minCell) {
+      const cell = Math.min(baseCell, cellForClues);
       return {
         fits: true,
         cellSize: cell,
         mode: 'same',
         pages: 1,
         overflow: false,
-        clueFont: font,
-        gridH,
+        clueFont: MIN_CLUE_FONT,
         cluesH,
         widthReduced,
+        cellReducedForClues: cell + 0.001 < baseCell,
       };
     }
   }
 
-  // 2) Still tight: shrink cell just enough at the smallest readable clue font
-  {
-    const clueFont = MIN_CLUE_FONT;
-    const cluesH = cluesHeightForFont(result, settings, box, clueFont);
-    const maxGridH =
-      box.h - PUZZLE_TITLE_BAND - PUZZLE_GAP_AFTER_GRID - PUZZLE_CLUE_BOTTOM_PAD - cluesH;
-    if (maxGridH > 0) {
-      const cellForClues = maxGridH / result.rows / PT;
-      if (cellForClues >= MIN_CELL_IN) {
-        cell = Math.min(cell, cellForClues);
-        const { gridH } = pack(cell);
-        return {
-          fits: true,
-          cellSize: cell,
-          mode: 'same',
-          pages: 1,
-          overflow: false,
-          clueFont,
-          gridH,
-          cluesH,
-          widthReduced,
-          cellReducedForClues: cell + 0.001 < Math.min(cellSizeIn, maxCellByWidth),
-        };
-      }
-    }
-  }
-
-  // 3) Spill clues to next page; restore preferred (width-capped) cell on grid page
-  cell = Math.min(cellSizeIn, maxCellByWidth);
-  const clueFont = preferredFont;
-  const cluesH = cluesHeightForFont(result, settings, box, clueFont);
-  const { gridH, availableClues } = pack(cell);
-
-  if (availableClues > 40) {
-    return {
-      fits: true,
-      cellSize: cell,
-      mode: 'next',
-      pages: 2,
-      overflow: true,
-      warning: 'Clues overflow — using next page',
-      clueFont,
-      gridH,
-      cluesH,
-      widthReduced,
-    };
-  }
-
-  return {
-    fits: false,
-    cellSize: cell,
-    mode: 'same',
-    pages: 1,
-    overflow: true,
-    warning: 'Clues may overflow safe area',
-    clueFont,
-    gridH,
-    cluesH,
-    widthReduced,
-  };
+  // 3) Clues on the facing page
+  return nextPage();
 }
 
 function buildPagePlan(state) {
@@ -249,67 +241,37 @@ function buildPagePlan(state) {
   let gutter = gutterForPageCount(24);
   let pages = [];
   let warnings = [];
+  let spreadBlanks = 0;
 
   function layoutOnce(gutterIn) {
     const localPages = [];
     const localWarnings = [];
-    const boxOpts = {
-      pageW,
-      pageH,
-      gutter: gutterIn,
-      outside,
-      top,
-      bottom,
-      bleed: settings.bleed,
-    };
-    const measureBox = contentBox(1, boxOpts);
+    let blanks = 0;
+    const measureBox = contentBox(1, { pageW, pageH, gutter: gutterIn, outside, top, bottom, bleed: settings.bleed });
+
+    if (settings.titlePage) localPages.push({ type: 'title' });
 
     for (let i = 0; i < state.puzzles.length; i++) {
       const puzzle = state.puzzles[i];
-      if (!puzzle.result) continue;
-      const measure = measurePuzzlePage(
-        puzzle,
-        settings,
-        measureBox,
-        settings.cellSize
-      );
-      // Auto cell-size shrink is normal layout — do not surface as a warning.
-      // Only report real layout problems (e.g. clues forced onto next page).
+      if (!puzzle.result || !puzzle.result.placed.length) continue;
+      const measure = measurePuzzlePage(puzzle, settings, measureBox, settings.cellSize);
+      puzzle.layoutMode = measure.mode;
       if (measure.warning) {
-        localWarnings.push({
-          level: 'warn',
-          msg: `Puzzle ${i + 1}: ${measure.warning}`,
-        });
+        localWarnings.push({ level: 'warn', puzzleIndex: i, msg: `Puzzle ${i + 1}: ${measure.warning}` });
       }
 
       const title = puzzleTitle(settings, puzzle, i);
+      const base = { puzzleIndex: i, title, cellSize: measure.cellSize, clueFont: measure.clueFont, measure };
       if (measure.mode === 'same') {
-        localPages.push({
-          type: 'puzzle',
-          puzzleIndex: i,
-          title,
-          cellSize: measure.cellSize,
-          clueFont: measure.clueFont,
-          includeClues: true,
-          measure,
-        });
+        localPages.push({ type: 'puzzle', includeClues: true, ...base });
       } else {
-        localPages.push({
-          type: 'puzzle',
-          puzzleIndex: i,
-          title,
-          cellSize: measure.cellSize,
-          clueFont: measure.clueFont,
-          includeClues: false,
-          measure,
-        });
-        localPages.push({
-          type: 'clues',
-          puzzleIndex: i,
-          title,
-          clueFont: measure.clueFont,
-          measure,
-        });
+        // Grid on a left (even) page, clues on the right page: one open spread.
+        if (localPages.length % 2 === 0) {
+          localPages.push({ type: 'blank' });
+          blanks++;
+        }
+        localPages.push({ type: 'puzzle', includeClues: false, ...base });
+        localPages.push({ type: 'clues', ...base });
       }
     }
 
@@ -323,49 +285,35 @@ function buildPagePlan(state) {
         localPages.push({
           type: 'answers',
           isFirstAnswers: i === 0,
-          items: chunk.map((x) => ({
-            puzzleIndex: x.idx,
-            title: puzzleTitle(settings, x.p, x.idx),
-          })),
+          items: chunk.map((x) => ({ puzzleIndex: x.idx, title: puzzleTitle(settings, x.p, x.idx) })),
           perPage: per,
         });
       }
     }
 
-    // Pad at most 1 blank so page count is even (KDP prefers even); do NOT pad to 24.
-    // Silent — expected automatic behavior, not a user-facing warning.
-    if (localPages.length % 2 === 1) {
-      localPages.push({ type: 'blank' });
-    }
+    // KDP needs an even page count — pad with one blank at the end if needed.
+    if (localPages.length % 2 === 1) localPages.push({ type: 'blank' });
 
-    return { pages: localPages, warnings: localWarnings };
+    return { pages: localPages, warnings: localWarnings, blanks };
   }
 
   for (let iter = 0; iter < 3; iter++) {
     const laid = layoutOnce(gutter);
     pages = laid.pages;
     warnings = laid.warnings;
+    spreadBlanks = laid.blanks;
     const newGutter = gutterForPageCount(pages.length);
-    if (newGutter === gutter) break;
+    if (newGutter <= gutter) break;
+    gutter = newGutter;
     if (iter === 2) {
-      gutter = Math.max(gutter, newGutter);
       const finalLaid = layoutOnce(gutter);
       pages = finalLaid.pages;
       warnings = finalLaid.warnings;
-      break;
+      spreadBlanks = finalLaid.blanks;
     }
-    gutter = newGutter;
   }
 
-  const boxOpts = {
-    pageW,
-    pageH,
-    gutter,
-    outside,
-    top,
-    bottom,
-    bleed: settings.bleed,
-  };
+  const boxOpts = { pageW, pageH, gutter, outside, top, bottom, bleed: settings.bleed };
 
   return {
     pages,
@@ -378,9 +326,31 @@ function buildPagePlan(state) {
     pageH,
     boxOpts,
     warnings,
-    // Fallback; renderers prefer contentBox(...).pageNumY per page
+    spreadBlanks,
     pageNumY: contentBox(1, boxOpts).pageNumY,
   };
+}
+
+/** Human label for a page, used by the preview toolbar. */
+function describePage(page, state) {
+  if (!page) return '';
+  const n = page.puzzleIndex != null ? page.puzzleIndex + 1 : null;
+  switch (page.type) {
+    case 'title':
+      return 'Title page';
+    case 'puzzle':
+      return page.includeClues ? `Puzzle ${n} · grid & clues` : `Puzzle ${n} · grid`;
+    case 'clues':
+      return `Puzzle ${n} · clues`;
+    case 'answers': {
+      const nums = page.items.map((it) => it.puzzleIndex + 1);
+      return nums.length > 1
+        ? `Answers · puzzles ${nums[0]}–${nums[nums.length - 1]}`
+        : `Answers · puzzle ${nums[0]}`;
+    }
+    default:
+      return 'Blank page';
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -388,8 +358,14 @@ if (typeof module !== 'undefined' && module.exports) {
     contentBox,
     buildPagePlan,
     puzzleTitle,
+    describePage,
     measurePuzzlePage,
-    estimateClueLines,
     computeMaxGrid,
+    boardForPuzzle,
+    PUZZLE_TITLE_SIZE,
+    PUZZLE_TITLE_MIN,
+    PUZZLE_TITLE_BAND,
+    PUZZLE_GAP_AFTER_GRID,
+    CLUES_PAGE_TOP,
   };
 }
