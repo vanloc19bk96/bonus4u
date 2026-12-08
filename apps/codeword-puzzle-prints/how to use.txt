@@ -1,0 +1,67 @@
+CODEWORD PUZZLE PRINTS
+======================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install, no AI chat needed: the app makes
+every puzzle itself.
+
+The book: codewords (also sold as "code breaker" puzzles). Each puzzle is a crossword
+with no clues. Every letter is replaced by a number, the same number is always the same
+letter, and a few starter letters get the solver going. Under each grid: the number key
+(1 to 26) with the starter letters filled in, and the letters the puzzle uses, to cross off.
+Then come the hints (two more letters for every puzzle) and the solutions.
+
+1. The book: how many puzzles (10 to 500, one a page), the title and your pen name.
+
+2. Make the puzzles:
+     Grid size: 9 x 9, 11 x 11, 13 x 13 (the classic) or 15 x 15.
+     Level: Easy (4 starter letters), Medium (3), Hard (2), or Mixed: easy, then medium,
+       then hard, each with its own opening page.
+     Spelling: American or British.
+     Theme words (optional): paste your own words (for a Christmas, garden or Bible book);
+       each puzzle hides up to four of them. Words the list does not know are added for
+       your book, so check their spelling.
+     In the book: starter letters printed in the grid, hints, puzzle log, difficulty stars.
+   Click "Make the puzzles". 100 puzzles take about half a minute to a minute; you can
+   look through the book on the right while the app works, or click Stop and go on later.
+
+   How the app makes sure every puzzle is good:
+     - Every word comes from SCOWL, a list of everyday English words. No proper names, no
+       abbreviations, and a block list keeps rude, sad or odd words out of the grids.
+     - Every square is in an across word and a down word of at least 3 letters, and no
+       word appears twice in a grid.
+     - The app solves every puzzle the way a person does, one certain word at a time, from
+       the starter letters only. A puzzle it cannot solve that way never goes in the book,
+       so every puzzle has one answer only.
+     - The level is measured, not guessed: an Easy puzzle always has a word that is mostly
+       filled in; a Hard puzzle asks for at least one leap from a word with only a few
+       letters showing.
+   Click View next to a puzzle to see it, its answer and how hard it was.
+   "New version" swaps it for another puzzle with the same settings.
+   Changing the grid, level, spelling or theme words later marks the puzzles made for the
+   old settings; the button then remakes only those.
+
+3. Pages and print: page size, text size and paper, and the welcome and closing notes.
+   Text size: Regular (12 pt) or Large print (16 pt). In large print the text, the starter
+   letters, the number key and the letter list are 16 pt. The numbers in the squares are as
+   big as the squares allow: an 11 x 11 (or 9 x 9) grid on 8.5 x 11 in reaches 16 pt, a
+   13 x 13 grid about 13 pt. The solutions are printed smaller so they take fewer pages.
+
+4. Check and download: when every item is green, click "Download book PDF".
+
+COVER: click "Book cover" at the top of the left panel. Pick one of the 12 templates
+(Bright, Bold, Calm) and, if you like, other colors. Check the words on the cover, then
+click "Download cover PDF". The grid on the cover is decoration, not one of your puzzles.
+Click "Book pages" to go back.
+
+Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.
+The book PDF is the manuscript; the cover PDF is "a cover you already have".
+Download the cover again whenever the page count changes (the spine width follows it).
+
+The app does not keep your work in the browser: closing or reloading the tab clears it.
+Click "Save project file" to keep your work; open it later with "Open project file".
+The same project always makes the same puzzles.
+
+Word list: SCOWL, Copyright 2000-2016 by Kevin Atkinson (js/data/SCOWL-LICENSE.txt).
+
+If you have any questions, feel free to let me know.
