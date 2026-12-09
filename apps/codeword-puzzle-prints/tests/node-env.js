@@ -19,7 +19,7 @@ function load(rel) {
 // The same scripts, in the same order, as index.html (without the user interface).
 const CORE = ['js/vendor/jspdf.umd.min.js', 'js/fonts.js', 'js/data/words.js', 'js/core/util.js', 'js/core/text.js', 'js/core/metrics.js', 'js/core/kdp.js',
   'js/core/words.js', 'js/core/grid.js', 'js/core/solve.js', 'js/core/make.js', 'js/core/plan.js', 'js/core/layout.js',
-  'js/core/cover.js', 'js/core/checklist.js', 'js/render/svg.js', 'js/render/pdf.js'];
+  'js/core/cover.js', 'js/core/checklist.js', 'js/render/svg.js', 'js/render/pdf.js', 'js/render/pptx.js'];
 
 function loadAll() { CORE.forEach(f => { if (fs.existsSync(path.join(ROOT, f))) load(f); }); return global.CX; }
 

@@ -48,10 +48,12 @@ Then come the hints (two more letters for every puzzle) and the solutions.
    13 x 13 grid about 13 pt. The solutions are printed smaller so they take fewer pages.
 
 4. Check and download: when every item is green, click "Download book PDF".
+   "Book for Canva (.pptx)" gives an editable copy of the same pages for Canva.
 
 COVER: click "Book cover" at the top of the left panel. Pick one of the 12 templates
 (Bright, Bold, Calm) and, if you like, other colors. Check the words on the cover, then
-click "Download cover PDF". The grid on the cover is decoration, not one of your puzzles.
+click "Download cover PDF" ("Cover for Canva (.pptx)" gives an editable copy).
+The grid on the cover is decoration, not one of your puzzles.
 Click "Book pages" to go back.
 
 Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.

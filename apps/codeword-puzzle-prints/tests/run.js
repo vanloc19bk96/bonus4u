@@ -286,6 +286,12 @@ function clash(pg) {
     const cv = CX.cover.build(p, book.pages.length);
     const cb = await CX.pdf.buildCover(cv, { fileId: 'fedcba9876543210fedcba9876543210' });
     ok(Buffer.from(cb.slice(0, 5)).toString('latin1') === '%PDF-', 'cover not a PDF');
+    const pptx = await CX.pptx.build(book);
+    ok(pptx.length > 1000 && pptx[0] === 0x50 && pptx[1] === 0x4b, 'the Canva copy of the book');
+    const ptxt = Buffer.from(pptx).toString('latin1');
+    eq(new Set(ptxt.match(/ppt\/slides\/slide\d+\.xml/g)).size, book.pages.length, 'one slide per page');
+    const pcv = await CX.pptx.buildCover(cv);
+    ok(pcv.length > 1000 && pcv[0] === 0x50, 'the Canva copy of the cover');
     fs.writeFileSync(path.join(os.tmpdir(), 'codeword-test-interior.pdf'), bytes);
   });
 

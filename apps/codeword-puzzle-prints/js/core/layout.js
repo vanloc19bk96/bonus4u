@@ -103,6 +103,7 @@
     var it = { t: 'text', x: r2(x), y: r2(y), str: s, font: font, size: r2(size) };
     if (o.ls) it.ls = r2(o.ls);
     if (o.ink != null && o.ink !== 1) it.ink = o.ink;
+    if (o.align === 'center' || o.align === 'right') it.align = o.align; // kept for the editable (.pptx) copy
     this.items.push(it);
     return w;
   };
