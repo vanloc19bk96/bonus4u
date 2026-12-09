@@ -9,7 +9,7 @@
   'use strict';
   var CX = root.CX, U = CX.util, P = CX.plan, M = CX.make, dom = CX.dom, h = dom.h;
 
-  var state = { p: null, mode: 'book', open: 1, printPages: 0, busy: false, otherCount: false, making: null, coverGroup: 'all' };
+  var state = { p: null, mode: 'book', open: 1, printPages: 0, busy: false, otherCount: false, making: null, coverGroup: 'all', dpi: 300 };
   var live = [];          // small updaters for the open step (derived text that follows typing)
   var thumbs = {};        // cover template thumbnails (SVG)
 
@@ -54,7 +54,7 @@
     var other = state.otherCount || P.COUNTS.indexOf(pl.count) === -1;
     out.push(h('div', { class: 'field' }, [h('div', { class: 'field-label' }, 'How many puzzles?'), h('div', { class: 'cards' }, P.COUNTS.map(function (n) {
       return radio('count', String(n), n === 100 ? 'The usual size' : null, !other && pl.count === n, function () { setCount(n); });
-    }).concat([radio('count', 'Other', P.MIN_COUNT + ' to ' + P.MAX_COUNT, other, function () { setCount(pl.count, true); })])), h('div', { class: 'hint' }, 'One puzzle a page. The app makes every puzzle in step 2.')]));
+    }).concat([radio('count', 'Other', P.MIN_COUNT + ' to ' + P.MAX_COUNT, other, function () { setCount(pl.count, true); })])), h('div', { class: 'hint' }, (p.book.perPage === 2 ? 'Two puzzles a page' : 'One puzzle a page') + ' (you can change it in step 3). The app makes every puzzle in step 2.')]));
     if (other) {
       var cnt = h('input', { class: 'input', id: 'fCount', type: 'number', min: P.MIN_COUNT, max: P.MAX_COUNT, value: pl.count });
       cnt.addEventListener('change', function () { setCount(+cnt.value, true); });
@@ -289,11 +289,23 @@
     out.push(field('Text size', select('fPrint', Object.keys(CX.layout.PRINT).map(function (k) { return { v: k, t: CX.layout.PRINT[k].label }; }), b.print, function (v) { b.print = v; changed(true); }),
       b.print === 'large' ? 'Large print: the text, the numbers in the squares, the number key and the letter list are 16 pt or bigger where the squares allow (an 11 × 11 or 9 × 9 grid on 8.5 × 11 in). The checklist in step 4 tells you if they do.'
         : 'For the titles, rules and notes. The numbers in the squares are as big as the squares allow.', 'fPrint'));
+    var bk = CX.layout.layoutBook(estimateProject(), {}), two = b.perPage === 2;
+    out.push(field('Puzzles a page', select('fPerPage', [
+      { v: 1, t: 'One puzzle a page – big grid, the key under it' },
+      { v: 2, t: 'Two puzzles a page – the key beside each grid' + (bk.twoFits ? '' : ' (does not fit, see below)') }
+    ], b.perPage, function (v) { b.perPage = +v; changed(true); }),
+      two && !bk.twoFits ? (b.print === 'large' ? 'Large print keeps one puzzle a page.' : 'Two ' + P.sizeText(p) + ' grids do not fit on this page: the book keeps one puzzle a page. Pick a bigger page or a smaller grid (step 2).')
+        : two ? 'Half the pages for the puzzles. Each level starts on a new page. The squares are smaller: ' + (bk.G.cell / 72).toFixed(2) + ' in wide.'
+        : 'Two a page gives a thinner book with smaller squares (regular print, page and grid size allowing).', 'fPerPage'));
+    var solOpts = [{ v: 0, t: 'As many as fit (' + bk.sol.most + ' a page)' }].concat(bk.sol.options.map(function (n) { return { v: n, t: n + ' a page' }; }));
+    if (b.solPer && bk.sol.options.indexOf(b.solPer) < 0) solOpts.push({ v: b.solPer, t: b.solPer + ' a page (too many: ' + bk.sol.per + ' are used)' });
+    out.push(field('Solutions a page', select('fSolPer', solOpts, b.solPer, function (v) { b.solPer = +v; changed(true); }),
+      'Fewer a page prints the solution grids bigger and adds pages. The list only has numbers that keep the letters readable.', 'fSolPer'));
     out.push(field('Paper', select('fPaper', CX.kdp.PAPERS.map(function (x) { return { v: x.id, t: x.label }; }), b.paper, function (v) { b.paper = v; changed(); }), null, 'fPaper'));
     var est = h('p', { class: 'derived' });
     live.push(function () {
       var book = CX.layout.layoutBook(estimateProject(), {}), G = book.G;
-      est.textContent = 'With every puzzle in, the book has ' + book.pages.length + ' pages. Squares ' + (G.cell / 72).toFixed(2) + ' in wide, numbers in them ' + (Math.round(G.num * 10) / 10) + ' pt; ' + book.sol.per + ' solutions a page.' +
+      est.textContent = 'With every puzzle in, the book has ' + book.pages.length + ' pages. ' + (book.two ? 'Two puzzles a page, squares ' : 'Squares ') + (G.cell / 72).toFixed(2) + ' in wide, numbers in them ' + (Math.round(G.num * 10) / 10) + ' pt; ' + book.sol.per + ' solutions a page.' +
         (book.pages.length < CX.kdp.MIN_PAGES ? ' KDP needs at least ' + CX.kdp.MIN_PAGES + ' pages: add puzzles in step 1.' : '');
     });
     live[live.length - 1]();
@@ -313,7 +325,7 @@
   var estimate = { key: '', p: null };
   function estimateProject() {
     var p = state.p, b = p.book, pl = p.plan;
-    var key = JSON.stringify([b.trim, b.print, b.paper, pl.count, pl.size, pl.level, pl.hints, pl.log, P.printed(p).length, p.text.welcome.length]);
+    var key = JSON.stringify([b.trim, b.print, b.paper, b.perPage, b.solPer, pl.count, pl.size, pl.level, pl.hints, pl.log, P.printed(p).length, p.text.welcome.length]);
     if (estimate.key === key) return estimate.p;
     var copy = U.clone(p), made = P.printed(p)[0], stand = made ? made.data : standIn(pl.size);
     P.puzzles(copy).forEach(function (x) {
@@ -422,6 +434,7 @@
     out.push(h('div', { class: 'actions' }, [
       h('button', { type: 'button', class: 'btn btn-primary', onclick: downloadCover }, 'Download cover PDF'),
       h('button', { type: 'button', class: 'btn', onclick: function () { downloadCanva('cover'); } }, 'Cover for Canva (.pptx)'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { downloadPng('cover'); } }, 'Cover as a picture (.png)'),
       h('button', { type: 'button', class: 'btn', onclick: function () { openStep(4); } }, 'Back to the book pages')
     ]));
     return out;
@@ -461,6 +474,17 @@
         h('li', null, 'Canva turns an uploaded PDF into its own text boxes and often jumbles them. Upload this .pptx instead: every page comes in at the trim size with each line of text editable and the squares as shapes.'),
         h('li', null, 'The book uses the fonts Source Serif 4 and Source Sans 3. If Canva says a font is missing, pick it (or a close one) in the font list.'),
         h('li', null, 'From Canva, download as "PDF Print" for KDP. The PDF from this app stays the safest file to upload.')
+      ]),
+      h('h3', { class: 'sub-head' }, 'Pictures (PNG)'),
+      field('Picture quality', select('fDpi', CX.png.DPIS.map(function (d) { return { v: d.id, t: d.label }; }), state.dpi, function (v) { state.dpi = +v; }), null, 'fDpi'),
+      h('div', { class: 'actions first' }, [
+        h('button', { type: 'button', class: 'btn', onclick: function () { downloadPng('pieces'); } }, 'Each puzzle and solution (.zip of PNG)'),
+        h('button', { type: 'button', class: 'btn', onclick: function () { downloadPng('book'); } }, 'Every page (.zip of PNG)')
+      ]),
+      h('ul', { class: 'safety' }, [
+        h('li', null, 'Each puzzle and solution: one picture for every puzzle (its grid, number key and letter list) and one for every solution, in the folders puzzles and solutions. Place them in Canva, on a website or in a newsletter, at any layout you like.'),
+        h('li', null, 'Every page: one picture for each of the ' + book.pages.length + ' pages, numbered in page order, at the real page size.'),
+        h('li', null, 'Pictures carry the fonts of the book. A big book takes a minute or two; the blue button at the top shows how far it is.')
       ])
     ];
   }
@@ -611,6 +635,32 @@
     } catch (e) {
       dom.toast('The cover PDF could not be made: ' + e.message);
     } finally { state.busy = false; }
+  }
+
+  // The pages or each puzzle and solution (a .zip of PNG pictures), or the cover (one PNG).
+  async function downloadPng(kind) {
+    if (state.busy) return;
+    var p = state.p, book = CX.layout.layoutBook(p, {}), n = book.pages.length;
+    if (!P.printed(p).length || (kind === 'cover' && n < CX.kdp.MIN_PAGES)) { dom.toast('Make the puzzles first' + (kind === 'cover' ? ': the cover needs the final page count (at least ' + CX.kdp.MIN_PAGES + ' pages).' : '.')); return; }
+    state.busy = true;
+    try {
+      if (kind === 'cover') {
+        dom.download(await CX.png.one(CX.cover.build(p, n), state.dpi), slug() + '-cover.png', 'image/png');
+        dom.toast('Cover picture saved at ' + state.dpi + ' dpi.');
+      } else if (kind === 'pieces') {
+        progress(0);
+        var r = await CX.png.pieces(book, { dpi: state.dpi }, progress);
+        dom.download(r.blob, slug() + '-puzzles-png.zip', 'application/zip');
+        dom.toast('Saved ' + r.count + ' pictures (every puzzle and every solution) at ' + state.dpi + ' dpi in one .zip file.');
+      } else {
+        dom.toast('Making ' + n + ' pictures…');
+        progress(0);
+        dom.download(await CX.png.zip(book, { dpi: state.dpi, name: slug() }, progress), slug() + '-pages-png.zip', 'application/zip');
+        dom.toast('Saved ' + n + ' page pictures at ' + state.dpi + ' dpi in one .zip file.');
+      }
+    } catch (e) {
+      dom.toast('The pictures could not be made: ' + e.message + '.');
+    } finally { state.busy = false; progress(null); }
   }
 
   // An editable copy of the same pages for Canva (a .pptx, which Canva imports box by box).

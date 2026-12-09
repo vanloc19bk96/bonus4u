@@ -46,9 +46,18 @@ Then come the hints (two more letters for every puzzle) and the solutions.
    letters, the number key and the letter list are 16 pt. The numbers in the squares are as
    big as the squares allow: an 11 x 11 (or 9 x 9) grid on 8.5 x 11 in reaches 16 pt, a
    13 x 13 grid about 13 pt. The solutions are printed smaller so they take fewer pages.
+   Puzzles a page: one (a big grid, the number key under it) or two (the number key and the
+   letter list beside each grid; each level starts on a new page). Two a page is for regular
+   print, when the squares stay big enough to write in: a 13 x 13 grid fits on 6 x 9 in and
+   bigger pages, a 15 x 15 grid on 7 x 10 in and bigger.
+   Solutions a page: as many as fit, or fewer (bigger solution grids, more pages). The list
+   only offers numbers that keep the letters readable.
 
 4. Check and download: when every item is green, click "Download book PDF".
    "Book for Canva (.pptx)" gives an editable copy of the same pages for Canva.
+   Pictures (PNG), at 300 or 150 dpi: "Each puzzle and solution" gives one .zip with a picture
+   of every puzzle (grid, number key, letter list) and of every solution; "Every page" gives one
+   picture per page. On the cover screen, "Cover as a picture (.png)".
 
 COVER: click "Book cover" at the top of the left panel. Pick one of the 12 templates
 (Bright, Bold, Calm) and, if you like, other colors. Check the words on the cover, then

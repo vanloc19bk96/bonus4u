@@ -43,6 +43,11 @@
     } else if (book.G) {
       out.push({ ok: true, step: 3, label: 'Text size', detail: 'Numbers in the squares: ' + (Math.round(book.G.num * 10) / 10) + ' pt, squares ' + (book.G.cell / 72).toFixed(2) + ' in wide.' });
     }
+    if (book.G && b.perPage === 2) {
+      out.push(book.two
+        ? { ok: true, step: 3, label: 'Two puzzles a page', detail: 'Squares ' + (book.G.cell / 72).toFixed(2) + ' in wide, the number key beside each grid' + (book.G.alpha ? ' with the letter list.' : ' (no room for the letter list on this page size).') }
+        : { ok: false, step: 3, label: 'Two puzzles a page', detail: (b.print === 'large' ? 'Large print has one puzzle a page.' : 'Two ' + P.sizeText(project) + ' grids do not fit on this page size: the squares would be too small to write in.') + ' The book has one puzzle a page now. Pick a bigger page or a smaller grid, or One puzzle a page in step 3.' });
+    }
     var n = book.pages.length, max = CX.kdp.maxPages(b.trim, b.paper);
     out.push({
       ok: n >= CX.kdp.MIN_PAGES && n <= max, step: 1, label: 'Page count',

@@ -244,6 +244,70 @@ function clash(pg) {
     const book = CX.layout.layoutBook(p, {});
     eq(book.pages.filter((pg) => pg.kind === 'level').map((pg) => pg.label), M.LEVELS.map((l) => l.section));
   });
+  await test('two puzzles a page: every trim and grid inside the margins, no text on text, one level a page, references right', () => {
+    const fits = {};
+    for (const size of [9, 11, 13, 15]) trims.forEach((trim) => {
+      const p = project(size, (q) => { q.book.trim = trim; q.book.perPage = 2; });
+      const book = CX.layout.layoutBook(p, {});
+      fits[size + ' ' + trim] = book.two;
+      eq(book.two, book.twoFits, 'two a page used when it fits');
+      if (!book.two) { eq(book.pages.filter((pg) => pg.kind === 'puzzle').length, 12); return; }
+      ok(book.G.cell >= 16 - 0.01, 'squares too small ' + size + ' ' + trim);
+      const pz = book.pages.filter((pg) => pg.kind === 'puzzle');
+      const perLevel = {};
+      P.printed(p).forEach((x) => { perLevel[x.data.level] = (perLevel[x.data.level] || 0) + 1; });
+      eq(pz.length, Object.values(perLevel).reduce((s, n) => s + Math.ceil(n / 2), 0), 'puzzle pages ' + size + ' ' + trim);
+      book.pages.forEach((pg) => {
+        checkPage(pg);
+        const c = clash(pg);
+        ok(!c, c + ' on page ' + pg.num + ' (' + pg.label + ', ' + trim + ', ' + size + ')');
+      });
+      pz.forEach((pg) => {
+        ok(pg.meta.puzzles.length >= 1 && pg.meta.puzzles.length <= 2, 'puzzles on a page');
+        eq(new Set(pg.meta.puzzles.map((id) => p.puzzles[id].level)).size, 1, 'one level a page');
+        const txt = pg.items.filter((i) => i.t === 'text').map((i) => i.str).join(' ');
+        pg.meta.puzzles.forEach((id) => {
+          eq(book.refs.pages[id], pg.num);
+          ok(txt.indexOf('Solution: page ' + book.refs.sol[id]) >= 0, 'solution page under the puzzle');
+        });
+      });
+    });
+    ok(fits['13 8.5x11'] && fits['15 8.5x11'] && fits['13 6x9'], 'two a page should fit 13 x 13 on 8.5 x 11 and 6 x 9: ' + JSON.stringify(fits));
+    const lp = CX.layout.layoutBook(project(11, (q) => { q.book.print = 'large'; q.book.perPage = 2; }), {});
+    ok(!lp.two && !lp.twoFits, 'large print stays one a page');
+  });
+  await test('two puzzles a page: the checklist says when it does not fit', () => {
+    const p = project(15, (q) => { q.book.trim = '5x8'; q.book.perPage = 2; });
+    const it = CX.checklist.run(p, CX.layout.layoutBook(p, {})).find((i) => i.label === 'Two puzzles a page');
+    ok(it && !it.ok, 'should be flagged');
+    const q = project(13, (x) => { x.book.perPage = 2; });
+    ok(CX.checklist.run(q, CX.layout.layoutBook(q, {})).find((i) => i.label === 'Two puzzles a page').ok, '8.5 x 11 fits');
+  });
+  await test('solutions a page: the choice is kept, a choice too big falls back to what fits', () => {
+    const auto = CX.layout.layoutBook(project(13), {});
+    ok(auto.sol.options[0] === 1 && auto.sol.per === auto.sol.most, 'default: as many as fit');
+    [1, 2, 4].forEach((n) => {
+      const b = CX.layout.layoutBook(project(13, (q) => { q.book.solPer = n; }), {});
+      eq(b.sol.per, n);
+      eq(b.pages.filter((pg) => pg.kind === 'solutions').length, Math.ceil(12 / n), n + ' a page');
+      b.pages.filter((pg) => pg.kind === 'solutions').forEach((pg) => { checkPage(pg); ok(!clash(pg), clash(pg)); });
+    });
+    eq(CX.layout.layoutBook(project(13, (q) => { q.book.solPer = 20; }), {}).sol.per, auto.sol.most, 'too many');
+    eq(P.normalize({ book: { solPer: 'x', perPage: 3 } }).book.solPer, 0);
+    eq(P.normalize({ book: { perPage: 3 } }).book.perPage, 1);
+  });
+  await test('pictures of single puzzles: one box for each puzzle and each solution, inside its page', () => {
+    [1, 2].forEach((per) => {
+      const book = CX.layout.layoutBook(project(13, (q) => { q.book.perPage = per; }), {});
+      const clips = [];
+      book.pages.forEach((pg) => (pg.meta.clips || []).forEach((c) => {
+        clips.push(c.kind + c.no);
+        ok(c.x >= pg.x0 - 0.6 && c.x + c.w <= pg.x1 + 0.6 && c.y >= pg.y0 - 0.6 && c.y + c.h <= pg.y1 + 0.6, 'clip outside page ' + pg.num);
+        ok(c.w > 50 && c.h > 50, 'clip too small');
+      }));
+      eq(clips.length, 24); eq(new Set(clips).size, 24);
+    });
+  });
   await test('checklist: ready when everything is in, page count checked', () => {
     const p = P.newProject(); p.seed = 'cl'; p.book.author = 'X'; p.plan.count = 20; p.plan.size = 9;
     P.puzzles(p).forEach((x) => P.makeOne(p, x));

@@ -192,7 +192,10 @@
     this.pages = [];
     this.flow = null;
     this.pg = null; this.y = 0;
-    this.G = geometry(this);
+    // two puzzles a page when asked for and the squares stay big enough (never in large print)
+    var g2 = this.S.large ? null : geometry2(this);
+    this.twoFits = !!g2 && g2.cell >= MIN_CELL;
+    this.G = project.book.perPage === 2 && this.twoFits ? g2 : geometry(this);
   }
 
   Layout.prototype.page = function (kind, label, head) {
@@ -320,6 +323,53 @@
   }
 
   /*
+   * Two puzzles a page: each in half the page, the number key (two columns, 1-13 and 14-26) and
+   * the letter list (two columns) in boxes beside the grid, a row of each as tall as the grid / 13.
+   * A narrow page leaves out the letter list first. Too small squares (MIN_CELL): not offered.
+   */
+  var SIDE_ROWS = 13, SIDE_KEY = 1.7, SIDE_ALPHA = 0.95, SIDE_AGAP = 0.35;
+  function twoHeadH(S) { return S.h2 * 1.2 + S.b * 0.7; }
+  function geometry2(L) {
+    var S = L.S, n = L.project.plan.size;
+    var w = L.W - L.m.inside - L.m.outside, mid = S.b * 1.8;
+    var slotH = (L.H - L.m.top - L.m.bottom - L.foot - mid) / 2, hMax = slotH - twoHeadH(S) - refsH(S);
+    function measure(alpha) {
+      var units = 2 * SIDE_KEY + (alpha ? SIDE_AGAP + 2 * SIDE_ALPHA : 0), gap = S.b * 1.1;
+      var gridW = Math.min(hMax, (w - gap) / (1 + units / SIDE_ROWS)), row = gridW / SIDE_ROWS, cell = gridW / n;
+      return {
+        two: true, n: n, w: w, cell: cell, gridW: gridW, row: row, kw: row * SIDE_KEY, aw: row * SIDE_ALPHA, agap: row * SIDE_AGAP,
+        gap: gap, alpha: alpha, slotH: slotH, mid: mid, panelW: row * units,
+        num: Math.max(KDP.MIN_FONT_PT, cell * NUM), keyNum: Math.max(KDP.MIN_FONT_PT, Math.min(row * 0.42, S.b * 0.9))
+      };
+    }
+    var g = measure(true);
+    return g.cell >= MIN_CELL ? g : measure(false);
+  }
+
+  // The key and the letter list beside a grid (two a page).
+  function drawSideKey(pg, x, y, d, G) {
+    var K = d.key.length, row = G.row, kw = G.kw, nw = kw * 0.45, given = {}, startL = {};
+    (d.given || []).forEach(function (g) { given[g] = 1; startL[d.key[g - 1]] = 1; });
+    var ls = row * 0.58, ns = G.keyNum;
+    for (var i = 0; i < K; i++) {
+      var bx = x + Math.floor(i / SIDE_ROWS) * kw, by = y + (i % SIDE_ROWS) * row;
+      pg.fill(bx, by, nw, row, 0.12);
+      pg.box(bx, by, kw, row, 0.9);
+      pg.line(bx + nw, by, bx + nw, by + row, 0.75);
+      pg.text(String(i + 1), bx + nw / 2, by + row / 2 + F.sans.capHeight * ns / 2, ns, 'sans', { align: 'center' });
+      if (given[i + 1]) pg.text(d.key[i], bx + nw + (kw - nw) / 2, by + row / 2 + F.sansBold.capHeight * ls / 2, ls, 'sansBold', { align: 'center' });
+    }
+    if (!G.alpha) return;
+    var ax = x + 2 * kw + G.agap, as = Math.min(row * 0.55, G.aw * 0.62);
+    d.key.split('').sort().forEach(function (l, j) {
+      var bx = ax + Math.floor(j / SIDE_ROWS) * G.aw, by = y + (j % SIDE_ROWS) * row;
+      pg.box(bx, by, G.aw, row, 0.75, 0.75);
+      pg.text(l, bx + G.aw / 2, by + row / 2 + F.sans.capHeight * as / 2, as, 'sans', { align: 'center' });
+      if (startL[l]) pg.line(bx + G.aw * 0.2, by + row * 0.8, bx + G.aw * 0.8, by + row * 0.2, 1.1, 0.75);
+    });
+  }
+
+  /*
    * A grid. d: the puzzle; o: { solved (every letter, no numbers), show (starter letters), cell,
    * num (number size), letter (letter size) }.
    */
@@ -382,17 +432,30 @@
     return y2 + Math.ceil(letters.length / cols) * ah;
   }
 
+  // A puzzle's head between x0 and x1: its level on the left, its number centered, stars on the right.
+  function puzzleHead(L, pg, x, x0, x1, top) {
+    var S = L.S, d = x.data, lvl = d ? M.level(d.level) : M.level(P.levelOf(L.project, x));
+    var ty = top + S.h2, ls = labelSize(S);
+    pg.text('Puzzle ' + x.no, (x0 + x1) / 2, ty, S.h2, 'serifBold', { align: 'center' });
+    pg.text(lvl.label.toUpperCase(), x0, ty - (S.h2 - S.small) * 0.15, S.small, 'sans', { ls: 1.8 });
+    if (L.project.plan.stars) stars(pg, x1, ty - (S.h2 - ls) * 0.15, lvl.stars, ls);
+  }
+  function refsText(L, x) {
+    var refs = [], sol = L.refs.sol && L.refs.sol[x.id], hint = L.refs.hint && L.refs.hint[x.id];
+    if (hint) refs.push('Hint: page ' + hint);
+    refs.push(sol ? 'Solution: page ' + sol : 'Solutions at the back');
+    return refs.join('   ·   ');
+  }
+  function givenSize(S, G) { return Math.max(KDP.MIN_FONT_PT, G.cell * GIVEN, S.large ? Math.min(S.min, G.cell * 0.6) : 0); }
+  // Where a puzzle or a solution sits on its page, for the pictures of single puzzles (PNG).
+  function clip(pg, kind, x, box) { (pg.meta.clips = pg.meta.clips || []).push({ kind: kind, id: x.id, no: x.no, x: r2(box.x), y: r2(box.y), w: r2(box.w), h: r2(box.h) }); }
+
   function puzzlePage(L, x) {
     var p = L.project, S = L.S, G = L.G, pl = p.plan, d = x.data;
     var pg = L.page('puzzle', 'Puzzle ' + x.no);
-    pg.meta.puzzle = x.id;
+    pg.meta.puzzle = x.id; pg.meta.puzzles = [x.id];
     L.out.pages[x.id] = pg.num;
-    var lvl = d ? M.level(d.level) : M.level(P.levelOf(p, x));
-    var ty = pg.y0 + S.h2;
-    pg.text('Puzzle ' + x.no, pg.cx, ty, S.h2, 'serifBold', { align: 'center' });
-    var ls = labelSize(S);
-    pg.text(lvl.label.toUpperCase(), pg.x0, ty - (S.h2 - S.small) * 0.15, S.small, 'sans', { ls: 1.8 });
-    if (pl.stars) stars(pg, pg.x1, ty - (S.h2 - ls) * 0.15, lvl.stars, ls);
+    puzzleHead(L, pg, x, pg.x0, pg.x1, pg.y0);
     var top = pg.y0 + headH(S), gx = pg.cx - G.gridW / 2;
     var keyW = G.kc * G.cols, kx = pg.cx - keyW / 2;
     if (!d) {
@@ -400,25 +463,48 @@
       placeholder(pg, S, gx, top, G.gridW, G.gridW, 'Puzzle ' + x.no, 'Click “Make the puzzles” in step 2. Every puzzle is made and checked by the app.');
       return;
     }
-    var given = Math.max(KDP.MIN_FONT_PT, G.cell * GIVEN, S.large ? Math.min(S.min, G.cell * 0.6) : 0);
+    var given = givenSize(S, G);
     if (pl.show) pg.small(given, S.min);
     if (!G.alpha) pg.meta.noAlpha = true;
     pg.meta.gridNum = G.num;
     drawGrid(pg, gx, top, d, { cell: G.cell, num: G.num, letter: given, show: pl.show });
-    drawKey(pg, kx, top + G.gridW + G.gap1, d, G, S, true);
-    var refs = [], sol = L.refs.sol && L.refs.sol[x.id], hint = L.refs.hint && L.refs.hint[x.id];
-    if (hint) refs.push('Hint: page ' + hint);
-    refs.push(sol ? 'Solution: page ' + sol : 'Solutions at the back');
-    pg.text(refs.join('   ·   '), pg.x1, pg.cb - S.small * 0.2, S.small, 'sans', { align: 'right', ink: 0.8 });
+    var bottom = drawKey(pg, kx, top + G.gridW + G.gap1, d, G, S, true);
+    pg.text(refsText(L, x), pg.x1, pg.cb - S.small * 0.2, S.small, 'sans', { align: 'right', ink: 0.8 });
+    clip(pg, 'puzzle', x, { x: pg.x0, y: pg.y0, w: pg.w, h: bottom - pg.y0 });
   }
 
+  // One of two puzzles on a page: k = 0 (top half) or 1 (bottom half).
+  function puzzleSlot(L, pg, x, k) {
+    var p = L.project, S = L.S, G = L.G, pl = p.plan, d = x.data;
+    var top = pg.y0 + k * (G.slotH + G.mid);
+    if (k === 0) { pg.meta.puzzle = x.id; pg.meta.puzzles = []; pg.label = 'Puzzle ' + x.no; }
+    else { pg.label = 'Puzzles ' + pg.label.replace(/^Puzzle /, '') + '–' + x.no; pg.line(pg.x0, top - G.mid / 2, pg.x1, top - G.mid / 2, 0.75, 0.35); }
+    pg.meta.puzzles.push(x.id);
+    L.out.pages[x.id] = pg.num;
+    var groupW = G.panelW + G.gap + G.gridW, px = pg.cx - groupW / 2, gx = px + G.panelW + G.gap, gy = top + twoHeadH(S);
+    puzzleHead(L, pg, x, px, px + groupW, top);
+    if (!d) {
+      if (L.draft) placeholder(pg, S, px, gy, groupW, G.gridW, 'Puzzle ' + x.no, 'Click “Make the puzzles” in step 2. Every puzzle is made and checked by the app.');
+      return;
+    }
+    if (!G.alpha) pg.meta.noAlpha = true;
+    pg.meta.gridNum = G.num;
+    drawGrid(pg, gx, gy, d, { cell: G.cell, num: G.num, letter: givenSize(S, G), show: pl.show });
+    drawSideKey(pg, px, gy, d, G);
+    pg.text(refsText(L, x), px + groupW, gy + G.gridW + S.small * 1.5, S.small, 'sans', { align: 'right', ink: 0.8 });
+    clip(pg, 'puzzle', x, { x: px, y: top, w: groupW, h: gy + G.gridW - top });
+  }
+
+  // The puzzles in order; two a page keeps each level on its own pages (a level divider between).
   function puzzlePages(L, list) {
-    var p = L.project, mixed = p.plan.level === 'mixed', prev = '';
+    var p = L.project, mixed = p.plan.level === 'mixed', prev = '', pg = null, k = 0;
     list.forEach(function (x) {
-      var lvl = x.data ? x.data.level : P.levelOf(p, x);
-      if (mixed && lvl !== prev) levelPage(L, lvl);
+      var lvl = x.data ? x.data.level : P.levelOf(p, x), fresh = mixed && lvl !== prev;
+      if (fresh) levelPage(L, lvl);
       prev = lvl;
-      puzzlePage(L, x);
+      if (!L.G.two) { puzzlePage(L, x); return; }
+      if (fresh || !pg || k === 2) { pg = L.page('puzzle', 'Puzzle ' + x.no); k = 0; }
+      puzzleSlot(L, pg, x, k++);
     });
   }
 
@@ -598,17 +684,27 @@
   }
 
   // ---------- solutions: solved grids, as many a page as keep the letters readable ----------
-  function solutionGrid(L) {
+  /*
+   * Every number of solutions a page that keeps the letters readable (SOL_MIN), each with its
+   * biggest arrangement: [{ cols, rows, per, cell, ... }] by per. The book uses the buyer's choice
+   * (book.solPer; the next smaller one that fits if it does not), or as many as fit (0).
+   */
+  function solutionOptions(L) {
     var S = L.S, n = L.project.plan.size, w = L.W - L.m.inside - L.m.outside;
     var top = S.small + S.b * 1.1, h = L.H - L.m.top - L.m.bottom - L.foot - top;
-    var min = SOL_MIN[L.project.book.print] || SOL_MIN.regular, gx = S.b * 1.4, gy = S.b * 0.9, lab = labelSize(S) * 1.5, best = null;
+    var min = SOL_MIN[L.project.book.print] || SOL_MIN.regular, gx = S.b * 1.4, gy = S.b * 0.9, lab = labelSize(S) * 1.5, by = {};
     for (var cols = 1; cols <= 4; cols++) for (var rows = 1; rows <= 5; rows++) {
       var cell = Math.min((w - (cols - 1) * gx) / cols, (h - rows * lab - (rows - 1) * gy) / rows) / n;
       if (cell * SOL < min - 0.01 && !(cols === 1 && rows === 1)) continue;
-      var per = cols * rows;
-      if (!best || per > best.per || (per === best.per && cell > best.cell)) best = { cols: cols, rows: rows, per: per, cell: Math.min(cell, 30), lab: lab, gx: gx, gy: gy };
+      var per = cols * rows, b = by[per];
+      if (!b || cell > b.cell) by[per] = { cols: cols, rows: rows, per: per, cell: Math.min(cell, 30), lab: lab, gx: gx, gy: gy };
     }
-    return best;
+    return Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return by[k]; });
+  }
+  function solutionGrid(L) {
+    var opts = solutionOptions(L), want = +L.project.book.solPer || 0, best = opts[opts.length - 1];
+    if (want) best = opts.filter(function (o) { return o.per <= want; }).pop() || opts[0];
+    return Object.assign({}, best, { options: opts.map(function (o) { return o.per; }), most: opts[opts.length - 1].per });
   }
 
   function solutions(L, list) {
@@ -627,6 +723,7 @@
         var ls = labelSize(S);
         pg.text('Puzzle ' + x.no, sx, sy + ls, ls, 'sansBold');
         drawGrid(pg, sx, sy + g.lab, x.data, { cell: g.cell, solved: true, letter: letter });
+        clip(pg, 'solution', x, { x: sx, y: sy, w: size, h: g.lab + size });
       });
     }
   }
@@ -677,7 +774,7 @@
     sections.push({ page: L.pages.length + 1, title: 'Code Cracked' });
     closingPage(L);
     folios(L);
-    return { W: L.W, H: L.H, pages: L.pages, m: L.m, S: L.S, G: L.G, refs: out, front: front, sections: sections, sol: solutionGrid(L) };
+    return { W: L.W, H: L.H, pages: L.pages, m: L.m, S: L.S, G: L.G, two: !!L.G.two, twoFits: L.twoFits, refs: out, front: front, sections: sections, sol: solutionGrid(L) };
   }
 
   function refsKey(r) { return JSON.stringify({ sol: r.sol, hint: r.hint, hints: r.hints, solutions: r.solutions }); }

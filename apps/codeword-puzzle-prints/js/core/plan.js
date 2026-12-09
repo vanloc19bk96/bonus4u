@@ -150,7 +150,7 @@
     return {
       v: 1,
       seed: CX.util.randomSeed(),
-      book: { title: '', subtitle: '', author: '', trim: '8.5x11', paper: 'white', print: 'regular' },
+      book: { title: '', subtitle: '', author: '', trim: '8.5x11', paper: 'white', print: 'regular', perPage: 1, solPer: 0 },
       plan: { count: 100, size: 13, level: 'mixed', spelling: 'us', show: true, hints: true, log: true, stars: true, own: '' },
       puzzles: {},          // id -> { n, rows, key, given, level, hardest, steps, theme, spec, ver }
       text: { welcome: WELCOME.slice(), closing: CLOSING.slice(), blurb: BLURB },
@@ -177,6 +177,8 @@
     pl.own = typeof pl.own === 'string' ? pl.own.slice(0, 8000) : '';
     if (!CX.kdp.TRIMS.some(function (t) { return t.id === b.trim; })) b.trim = d.book.trim;
     if (b.print !== 'large') b.print = 'regular';
+    b.perPage = +b.perPage === 2 ? 2 : 1;                                   // puzzles a page
+    b.solPer = Math.max(0, Math.min(20, Math.round(+b.solPer) || 0));      // solutions a page (0: as many as fit)
     ['title', 'subtitle', 'author'].forEach(function (k) { if (typeof b[k] !== 'string') b[k] = ''; });
     ['welcome', 'closing'].forEach(function (k) { if (!Array.isArray(out.text[k])) out.text[k] = d.text[k].slice(); out.text[k] = out.text[k].filter(function (x) { return typeof x === 'string'; }); });
     if (typeof out.text.blurb !== 'string') out.text.blurb = d.text.blurb;
