@@ -393,7 +393,7 @@
       y = paragraphBlock(pg, s[1], y + 17, 10.5, 14.5) + 10;
     });
     // worked example: a small grid with one word circled and one word missing
-    var ex = { rows: 5, cols: 7, grid: ['TQSCONE', 'AJBRMLW', 'MOAUTEA', 'PLMKIDH', 'CUPGRNF'] };
+    var ex = { rows: 5, cols: 7, grid: ['TQSCONE', 'AJBRMLW', 'MOAUTEA', 'PLKMIDH', 'CUPGRNF'] };
     var cell = 17, gx = pg.x0 + 8, gy = y + 8;
     drawGrid(pg, ex, gx, gy, cell, { ratio: 0.56, pad: 3, frame: 1 });
     capsule(pg, gx, gy, cell, { word: 'SCONE', r: 0, c: 2, d: 0 }, 0.9);
