@@ -1,0 +1,85 @@
+CROSS MATH PUZZLE PRINTS
+========================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install, no AI chat needed: the app makes
+every puzzle itself.
+
+The book: cross math puzzles (also sold as "math crossword" or "criss cross math").
+Each puzzle is a crossword made of short sums, like 12 + 7 = 19, running across and
+down and sharing their numbers where they cross. Some numbers are missing: the solver
+fills them in so that every sum is true. At the back: the solutions.
+
+1. The book: how many puzzles (10 to 500), the title and your pen name.
+
+2. Make the puzzles:
+     Board size: Small (9 x 9 squares, 7 to 10 sums), Medium (11 x 11), Large (13 x 13,
+       the classic) or Extra large (15 x 15, up to 25 sums).
+     Level: Easy (+ and -, numbers 1 to 20), Medium (+ - x, numbers 1 to 50),
+       Hard (+ - x and division, numbers 1 to 99), or Mixed: easy, then medium, then hard,
+       each with its own opening page.
+     In the book: puzzle log, difficulty stars.
+   Click "Make the puzzles". 100 puzzles take a second or two.
+
+   How the app makes sure every puzzle is good:
+     - Each sum has one sign only, so there is no order of operations to argue about.
+     - Whole numbers only: no zero, no negative numbers, every division comes out even,
+       and times and division stay in the times tables (up to 10 or 12).
+     - No two sums run into each other, no sum appears twice in a puzzle, and the board
+       is balanced: it reaches every edge and no corner is left empty.
+     - The app solves every puzzle the way a person does, one sure step at a time, from
+       the numbers shown only. A puzzle it cannot solve that way never goes in the book,
+       so every puzzle has one answer only and needs no guessing.
+     - The level is measured, not guessed. The app counts the rounds of sure steps a
+       puzzle needs, and each level keeps to its own band, so a medium puzzle is never
+       harder than a hard one (13 x 13: easy up to 4 rounds, medium 5 to 8, hard 9 or more).
+       Hard puzzles also hide more numbers, have the fewest places to start and use bigger
+       numbers.
+     - Within each level the puzzles get a little harder page after page, and the How to
+       Play page tells the reader so.
+     - Every book starts from its own random number, so your puzzles are not in anyone
+       else's book, and no puzzle appears twice in your book.
+   Click View next to a puzzle to see it, its answer and how hard it was.
+   "New version" swaps it for another puzzle with the same settings.
+   "New set of puzzles" replaces every puzzle of the book with new ones.
+   Changing the board size or level later marks the puzzles made for the old settings;
+   the button then remakes only those.
+
+3. Pages and print: page size, text size and paper, and the welcome and closing notes.
+   Text size: Regular (12 pt) or Large print (16 pt). In large print the text and the
+   numbers on the board are 16 pt where the squares allow (a 13 x 13 board on 8.5 x 11 in
+   does). The solutions are printed smaller so they take fewer pages.
+   Puzzles a page: choose how many, from 1 up to 12. The list shows every number that
+   keeps the squares big enough to write two digits in, with the square size of each
+   (for example on 8.5 x 11 in: a 9 x 9 board 1 to 6 a page, a 13 x 13 board 1 to 4 with
+   squares of 0.27 in).
+   Each level starts on a new page; a short last row is centered.
+   Solutions a page: as many as fit, or fewer (bigger solution boards, more pages).
+
+4. Check and download: when every item is green, click "Download book PDF".
+   "Book for Canva (.pptx)" gives an editable copy of the same pages for Canva.
+   Pictures (PNG), at 300 or 150 dpi: "Each puzzle and solution" gives one .zip with a picture
+   of every puzzle and of every solution; "Every page" gives one picture per page.
+   On the cover screen, "Cover as a picture (.png)".
+
+COVER: click "Book cover" at the top of the left panel. Pick one of the 12 templates
+(Bright, Bold, Calm) and, if you like, other colors. Check the words on the cover, then
+click "Download cover PDF" ("Cover for Canva (.pptx)" gives an editable copy).
+The board on the cover is a puzzle made for the cover only, with the same signs as your
+book: an easy book never shows x or division on its cover.
+Click "Book pages" to go back.
+
+Good reviews: say in your KDP title, subtitle and description exactly what the book has.
+The app's subtitle and back cover name the signs and the level for you, for example
+"Addition and Subtraction" for an easy book. Buyers who get what the cover promised
+leave good reviews.
+
+Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.
+The book PDF is the manuscript; the cover PDF is "a cover you already have".
+Download the cover again whenever the page count changes (the spine width follows it).
+
+The app does not keep your work in the browser: closing or reloading the tab clears it.
+Click "Save project file" to keep your work; open it later with "Open project file".
+The same project always makes the same puzzles.
+
+If you have any questions, feel free to let me know.
