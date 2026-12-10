@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Case Setting Vault · TANTEI BOX Bonus</title>
+<meta name="description" content="36 ready-to-import case settings for TANTEI BOX One Grid, Floor Plan Alibis and Multiple Grids, plus a list checker for Find the ONE and Single Elimination.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗝️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ============================ Activate key ============================ -->
+<div class="gate" id="gate" hidden>
+  <form class="gate-card" id="gateForm" novalidate>
+    <span class="seal" aria-hidden="true">探</span>
+    <p class="eyebrow">TANTEI BOX bonus</p>
+    <h1>Case Setting Vault</h1>
+    <p class="lead">Paste the activate key from your TANTEI BOX bonus delivery. You only need to do this once on each computer.</p>
+    <label class="field-label" for="gateKey">Activate key</label>
+    <input class="input" id="gateKey" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TBX-XXXX-XXXX-XXXX-XXXX" aria-describedby="gateError">
+    <p class="gate-error" id="gateError" role="alert"></p>
+    <button type="submit" class="btn btn-primary block" id="gateSubmit">Unlock my bonus</button>
+  </form>
+</div>
+
+<!-- ================================ App ================================ -->
+<div id="app" hidden>
+  <header class="masthead">
+    <div class="wrap">
+      <p class="eyebrow"><span class="seal small" aria-hidden="true">探</span> TANTEI BOX bonus · Case file 01</p>
+      <h1>Case Setting Vault</h1>
+      <p class="lead">36 finished case settings for One Grid, Floor Plan Alibis and Multiple Grids. The suspects, victims, weapons and rooms suit each place, and every list is checked against TANTEI BOX’s own import rules. Pick the ones you want, download one file and import it.</p>
+      <ul class="stats" aria-label="What is inside">
+        <li><strong>36</strong> case settings</li>
+        <li><strong>6</strong> collections</li>
+        <li><strong id="statPeople">11,000+</strong> suspects &amp; victims</li>
+        <li><strong>0</strong> clashes</li>
+      </ul>
+    </div>
+  </header>
+
+  <nav class="wrap tabs" role="tablist" aria-label="Tools">
+    <button class="tab" role="tab" id="tab-vault" aria-controls="panel-vault" aria-selected="true">Case settings <span class="tab-sub">One Grid · Floor Plan · Multiple Grids</span></button>
+    <button class="tab" role="tab" id="tab-lists" aria-controls="panel-lists" aria-selected="false" tabindex="-1">List checker <span class="tab-sub">Find the ONE · Single Elimination</span></button>
+  </nav>
+
+  <main class="wrap">
+    <!-- ------------------------------ Vault ------------------------------ -->
+    <section id="panel-vault" role="tabpanel" aria-labelledby="tab-vault">
+      <div class="step">
+        <h2 class="step-title"><span class="num">1</span> Which TANTEI BOX app will you import into?</h2>
+        <div class="app-choice" role="radiogroup" aria-label="TANTEI BOX app" id="appChoice"></div>
+        <div class="grid-size">
+          <label for="gridSize">Your grid size in that app</label>
+          <select id="gridSize" class="input select"></select>
+          <p class="hint" id="gridHint"></p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-head">
+          <h2 class="step-title"><span class="num">2</span> Pick your case settings</h2>
+          <div class="bulk">
+            <button class="btn btn-ghost btn-sm" id="selectShown" type="button">Select all shown</button>
+            <button class="btn btn-ghost btn-sm" id="clearAll" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <label class="visually-hidden" for="search">Search settings</label>
+            <input id="search" class="input" type="search" placeholder="Search: castle, Christmas, kids…" autocomplete="off">
+          </div>
+          <div class="chips" id="chips" role="group" aria-label="Collections"></div>
+        </div>
+        <p class="result-count" id="resultCount" aria-live="polite"></p>
+        <div class="cards" id="cards"></div>
+        <p class="empty" id="empty" hidden>No setting matches that search. Try another word or pick “All”.</p>
+      </div>
+    </section>
+
+    <!-- --------------------------- List checker --------------------------- -->
+    <section id="panel-lists" role="tabpanel" aria-labelledby="tab-lists" hidden>
+      <div class="step">
+        <h2 class="step-title"><span class="num">1</span> Tell us about your book</h2>
+        <p class="muted">Find the ONE and Single Elimination take your own name list as a .txt file. They throw out entries they cannot use and refuse a list that ends up too short. Check yours here first. The numbers below start at TANTEI BOX’s defaults.</p>
+        <div class="seg" role="radiogroup" aria-label="TANTEI BOX app" id="listApp">
+          <button type="button" role="radio" aria-checked="true" data-app="find-the-one">Find the ONE</button>
+          <button type="button" role="radio" aria-checked="false" data-app="single">Single Elimination</button>
+        </div>
+        <div class="form-grid" id="listOptsFto">
+          <label class="field">Evidence files (puzzles)<input class="input" type="number" id="ftoCount" min="10" max="300" value="10"></label>
+          <label class="field">Entries per puzzle<input class="input" type="number" id="ftoPer" min="5" max="80" value="20"></label>
+          <label class="field">Grid rows<input class="input" type="number" id="ftoRows" min="15" max="26" value="17"></label>
+          <label class="field">Grid columns<input class="input" type="number" id="ftoCols" min="13" max="26" value="15"></label>
+          <label class="field">Word paths<select class="input select" id="ftoPath"><option value="straight">Straight</option><option value="zigzag">Zigzag (snake)</option></select></label>
+          <label class="field">Suspect list style<select class="input select" id="ftoStyle">
+            <option value="">Names in full (or any other style)</option>
+            <option>Vowels removed</option>
+            <option>Letters sorted</option>
+            <option value="Anagram">Anagram — a fixed scramble</option>
+          </select></label>
+        </div>
+        <div class="form-grid" id="listOptsSingle" hidden>
+          <label class="field">Puzzles<input class="input" type="number" id="sCount" min="1" max="400" value="10"></label>
+          <label class="field">Names per puzzle<input class="input" type="number" id="sPer" min="5" max="100" value="40"></label>
+          <label class="field">Neighbor overlap %<input class="input" type="number" id="sOverlap" min="0" max="100" value="25"></label>
+          <label class="field">Mode<select class="input select" id="sMode"><option value="">Missing entry</option><option value="one">One-word count</option></select></label>
+        </div>
+      </div>
+
+      <div class="step">
+        <h2 class="step-title"><span class="num">2</span> Add your list</h2>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="dropHelp">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <strong>Drop a .txt or .csv file here</strong>
+          <span id="dropHelp">or click to choose one. Nothing is uploaded: the check runs on your computer.</span>
+          <input type="file" id="listFile" accept=".txt,.csv,text/plain,text/csv" hidden>
+        </div>
+        <label class="check"><input type="checkbox" id="listFix" checked> <span><b>Fix what can be fixed</b>: accents and joined names become plain letters (Zoë → ZOE, Jean-Luc → JEANLUC, O’Neil → ONEIL) instead of being thrown out.</span></label>
+        <label class="field-label" for="listText">Or paste it, one entry per line</label>
+        <textarea class="input textarea" id="listText" rows="7" spellcheck="false" placeholder="MARGARET&#10;BARNABY&#10;CLEMENTINE&#10;…"></textarea>
+      </div>
+
+      <div class="step" id="listResult" aria-live="polite" hidden></div>
+    </section>
+  </main>
+
+  <!-- Selection tray -->
+  <div class="tray" id="tray" aria-live="polite">
+    <div class="wrap tray-inner">
+      <div class="tray-text">
+        <strong id="trayCount">No settings picked yet</strong>
+        <span id="trayNote" class="muted">Tick the settings you want, then download one file.</span>
+      </div>
+      <div class="tray-actions">
+        <button class="btn btn-ghost" id="howBtn" type="button">How to import</button>
+        <button class="btn btn-primary" id="downloadBtn" type="button" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+          <span id="downloadLabel">Download</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setting preview -->
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow" id="drawerEyebrow"></p>
+        <h2 id="drawerTitle"></h2>
+      </div>
+      <button class="icon-btn" id="drawerClose" type="button" aria-label="Close preview">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot">
+      <button class="btn btn-primary block" id="drawerPick" type="button"></button>
+    </div>
+  </aside>
+
+  <!-- Import steps -->
+  <div class="modal" id="howModal" role="dialog" aria-modal="true" aria-labelledby="howTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="howTitle">Import into TANTEI BOX</h2>
+        <button class="icon-btn" data-close type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="howBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="wrap foot">
+    <p>Case Setting Vault is a bonus for TANTEI BOX buyers. It is not made by the TANTEI BOX team. TANTEI BOX is the work of its creators; this tool only prepares files for its import buttons. Settings, stories and name lists here are original and yours to use in the books you publish.</p>
+  </footer>
+</div>
+
+<script src="../shared/gate.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/vault-data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -150,6 +150,18 @@
       "description": "Slitherlink (loop the loop) puzzle books from 5×5 to 25×25, four levels, solving tips and solutions, ready for KDP."
     },
     {
+      "slug": "tanteibox",
+      "title": "TANTEI BOX Bonuses",
+      "description": "Bonus tools for TANTEI BOX buyers. One TBX- activate key opens them all.",
+      "tools": [
+        {
+          "path": "case-setting-vault/",
+          "title": "Case Setting Vault",
+          "description": "36 ready-to-import case settings for One Grid, Floor Plan Alibis and Multiple Grids, plus a name list checker for Find the ONE and Single Elimination."
+        }
+      ]
+    },
+    {
       "slug": "word-fill-in-prints",
       "title": "Word Fill-In Prints",
       "description": "Word fill-in puzzle books, with word lists from any AI chat."

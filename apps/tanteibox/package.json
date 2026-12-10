@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "node case-setting-vault/tools/build-vault.js",
+    "test": "node case-setting-vault/tests/run.js"
+  }
+}
