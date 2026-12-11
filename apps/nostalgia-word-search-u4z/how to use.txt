@@ -1,0 +1,71 @@
+NOSTALGIA WORD SEARCH BOOK MAKER
+================================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install. ChatGPT in step 3 is the only part
+that needs the internet, and you open that yourself.
+
+The books it makes look like the bestselling large-print nostalgia word search books on
+Amazon: one part per decade (1940s to 2000s), each puzzle on its own page with a short
+"Remember when..." memory above the grid, a word list with boxes to tick, a "Remember When?"
+page to write memories on, and all the solutions at the back with every word circled.
+
+ChatGPT only writes words: the puzzle titles, the memories and the word lists. The app makes
+every grid itself and checks each one: every word is in the grid exactly once, and no rude
+word shows up by accident among the filler letters.
+
+1. Decades and title: tick the decades the book visits (or click a quick pick such as
+   "1950s to 1990s"). Pick who reads it (seniors, adults who lived it, or the whole family)
+   and the country they grew up in: the music, TV, brands and foods follow it. Type your
+   pen name. Leave the title empty to use the suggestion, or click one of the title ideas.
+   "Big word on the cover" is printed huge on the front (NOSTALGIA, RETRO, 1980s ...).
+2. Puzzles and pages: tick the themes every decade has (Music & Dance, At the Movies,
+   TV & Radio, Toys & Games, Food & Treats, School Days, Cars & Road Trips ... 15 themes).
+   "Total puzzles in the book": pick 50, 100, 150 ... and the app works out how many puzzles
+   each theme gets (5 decades x 5 themes x 4 puzzles = 100).
+   The grids: the grid size (12 x 12 to 20 x 20), the words in each puzzle (10 to 24) and how
+   the words run: Easy (across and down), Medium (also diagonal, never backward) or Hard
+   (all 8 ways, backward too). Large-print books for seniors mostly use 13 x 13 to 15 x 15
+   with 12 to 18 words.
+   Then the extra pages (decade openers, Remember When? pages, "This book belongs to" gift
+   page), the page size and the text size.
+3. Write the word lists with ChatGPT:
+     - click "Copy prompt",
+     - click "Open ChatGPT", paste (Ctrl+V) and press Enter,
+     - when it has finished, click "Copy code" on its reply (or select the whole reply and copy it),
+     - paste it into the box and click "Add to book".
+   Do the same for every prompt ("Prompt 2 of 17" ...). Green numbers are done.
+   Each decade's puzzles come first (up to 8 puzzles a prompt), then the "Decade pages" prompt
+   (intro, at a glance, fun facts and memory prompts for every decade), then the last prompt
+   (welcome letter and back cover text).
+   The app asks for 5 more words than a puzzle needs, so it can leave out a word that is too
+   long, has a number in it or hides inside another word.
+   Click "View" next to a decade to see its puzzles: "New grid" mixes the letters again,
+   "Remove" takes a puzzle out so the prompt asks for a new one.
+   Claude, Gemini or Copilot work the same way.
+4. Check and download: when every item is green, click "Download book PDF".
+
+COVER: click "Book cover" at the top of the left panel (the panel and the preview switch to
+the cover). Pick one of the 46 templates (filter them by group: Retro, Bold & bright,
+Puzzle & game, Elegant, Memory lane); "Letter grid" hides the big word in a word search grid.
+Each starts in its own colors; pick other colors if you like. Check the words on the cover,
+then click "Download cover PDF". Click "Book pages" to go back to the inside of the book.
+
+Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.
+The book PDF is the manuscript; the cover PDF is "a cover you already have".
+Download the cover again whenever the page count changes (the spine width follows it).
+
+Large print: KDP lets you call a book "Large Print" only when the text is 16 pt or bigger.
+The app starts at 8.5 x 11 in with 16 pt text, the size most senior puzzle books use.
+
+Read the memories and word lists once before you publish: AI is usually right about what
+belongs to a decade, but not always. Do not put band, show, movie, toy or brand names, or
+celebrity names, in your title or keywords.
+
+One app, many books: change the decades (a 1980s & 1990s book, a 1950s to 1970s book for
+boomers), the readers or the country (United Kingdom, Canada, Australia) for a whole series.
+
+The app does not keep your work in the browser: closing or reloading the tab clears it.
+Click "Save project file" to keep your work; open it later with "Open project file".
+
+If you have any questions, feel free to let me know.
