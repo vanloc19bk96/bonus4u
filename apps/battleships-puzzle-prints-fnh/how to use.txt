@@ -16,7 +16,7 @@ What is in the book
   rounded ends, middle pieces, the biggest ship left, ...).
 - The puzzles, each level (and each grid size of a mixed book) starting on a new page.
   Under every puzzle: the fleet to find (for example 1 x 4, 2 x 3, 3 x 2, 4 x 1).
-- Solutions with the whole fleet drawn in.
+- Solutions: a page that says "Solutions" in the middle, then the grids with the whole fleet drawn in.
 - Play with a Friend: two-player game sheets (My Fleet and Enemy Waters, A-J and 1-10),
   in pairs for Player 1 and Player 2. Choose 2, 4, 6 or 10 pages, or turn them off.
 - A thank-you page.

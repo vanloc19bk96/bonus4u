@@ -20,7 +20,7 @@
   var BLOCK_GAP = 0.25;
   var ROW_GAP = { 1: 0.25, 2: 0.25, 4: 0.25, 6: 0.16 };
   // Solution grids: numbers need 12.5 pt cells (7 pt text); without numbers 7 pt will do.
-  var SOL = { labelFace: 'sansBold', label: 8, colGap: 0.26, rowGap: 0.2, minCellPt: 12.5, minCellPtBare: 7, heading: 22 };
+  var SOL = { labelFace: 'sansBold', label: 8, colGap: 0.26, rowGap: 0.2, minCellPt: 12.5, minCellPtBare: 7 };
   var LABEL_GAP = 0.08, REF_GAP = 0.07;
   // Breathing room between the printed content and the margin (safe area) on every side.
   var INSET = 0.1;
@@ -196,13 +196,10 @@
       }
     }
     if (!best) best = { cols: 1, rows: 1, grid: Math.min(liveW, areaH - labelH) - G.STROKE_PAD, count: 1 };
-    var headingH = boxH('serifBold', SOL.heading) + 0.22;
     var rowH = labelH + best.grid + G.STROKE_PAD + SOL.rowGap;
-    var rowsFirst = Math.max(1, Math.min(best.rows, Math.floor((areaH - headingH + SOL.rowGap) / rowH)));
     var totalW = best.cols * best.grid + (best.cols - 1) * SOL.colGap;
     return {
-      cols: best.cols, rows: best.rows, rowsFirst: rowsFirst, grid: best.grid, labelH: labelH,
-      perPage: best.count, firstPage: best.cols * rowsFirst, headingH: headingH,
+      cols: best.cols, rows: best.rows, grid: best.grid, labelH: labelH, perPage: best.count,
       x0: (liveW - totalW) / 2, top: band.top, cellPt: G.cellPt(best.grid, size, counts), rowH: rowH
     };
   }
@@ -223,11 +220,12 @@
       pages.push({ type: 'puzzles', first: i, n: n, level: level, grid: grid });
       i += n;
     }
-    var first = true;
+    // The solutions open with a page of their own that says so, then the grids fill every page.
+    if (count) pages.push({ type: 'solutionsTitle' });
     for (i = 0; i < count;) {
-      var n = Math.min(first ? geo.solution.firstPage : geo.solution.perPage, count - i);
-      pages.push({ type: 'solutions', first: i, n: n, heading: first });
-      i += n; first = false;
+      var n = Math.min(geo.solution.perPage, count - i);
+      pages.push({ type: 'solutions', first: i, n: n });
+      i += n;
     }
     if (p.game) for (i = 0; i < settings.gameSheets; i++) pages.push({ type: 'game', sheet: i });
     if (p.thanks) pages.push({ type: 'thanks' });
@@ -354,6 +352,7 @@
       case 'howto': drawHowTo(book, page, out); break;
       case 'tips': drawTips(book, page, out); break;
       case 'puzzles': drawPuzzles(book, page, pg, out); break;
+      case 'solutionsTitle': drawSolutionsTitle(book, page, out); break;
       case 'solutions': drawSolutions(book, page, pg, out); break;
       case 'game': drawGame(book, page, pg, out); break;
       case 'thanks': drawThanks(book, page, out); break;
@@ -370,7 +369,7 @@
         y: page.box.y + T.ascent(HEADER.face, HEADER.size), text: head, face: HEADER.face, size: HEADER.size, ink: HEADER.ink
       });
     }
-    var numbered = pg.type !== 'title' && pg.type !== 'copyright' && pg.type !== 'contents' && pg.type !== 'blank';
+    var numbered = pg.type !== 'title' && pg.type !== 'copyright' && pg.type !== 'contents' && pg.type !== 'solutionsTitle' && pg.type !== 'blank';
     if (numbered && s.pageNumbers) {
       var num = String(page.number);
       out.push({
@@ -471,7 +470,7 @@
       var name = S.LEVEL_LABEL[sec.level] + ' Puzzles' + (book.mixedSizes ? ' ' + sec.grid + ' × ' + sec.grid : '');
       rows.push({ text: name, note: sec.from + '–' + sec.to, page: sec.page });
     });
-    rows.push({ text: 'Solutions', page: find('solutions') });
+    rows.push({ text: 'Solutions', page: find('solutionsTitle') || find('solutions') });
     if (find('game')) rows.push({ text: 'Play with a Friend', page: find('game') });
     if (find('thanks')) rows.push({ text: 'Thank You', page: find('thanks') });
     return rows;
@@ -724,12 +723,20 @@
     }
   }
 
+  // The page before the solutions: the word Solutions, centred both ways.
+  function drawSolutionsTitle(book, page, out) {
+    var L = page.box, text = 'Solutions';
+    var size = Math.max(30, Math.min(46, Math.round(book.trim.w * 5.2)));
+    size = Math.min(size, Math.floor(L.w * 0.9 / T.width(text, 'serifBold', 1)));
+    var asc = T.ascent('serifBold', size), desc = T.descent('serifBold', size);
+    out.push({
+      t: 'text', x: L.x + (L.w - T.width(text, 'serifBold', size)) / 2, y: L.y + (L.h - asc - desc) / 2 + asc,
+      text: text, face: 'serifBold', size: size, ink: 1
+    });
+  }
+
   function drawSolutions(book, page, pg, out) {
     var geo = book.geo.solution, L = page.box, top = L.y + geo.top, clues = !!book.settings.solutionClues;
-    if (pg.heading) {
-      out.push({ t: 'text', x: L.x, y: top + T.ascent('serifBold', SOL.heading), text: 'Solutions', face: 'serifBold', size: SOL.heading, ink: 1 });
-      top += geo.headingH;
-    }
     for (var k = 0; k < pg.n; k++) {
       var idx = pg.first + k, col = k % geo.cols, row = Math.floor(k / geo.cols);
       var x = L.x + geo.x0 + col * (geo.grid + SOL.colGap);

@@ -354,7 +354,16 @@ async function main() {
       const pg = book.pages[r.page - 1];
       if (r.text === 'How to Play') assert(pg.type === 'howto', 'how to play page');
       else if (r.text === 'Solving Tips') assert(pg.type === 'tips', 'tips page');
-      else if (r.text === 'Solutions') assert(pg.type === 'solutions' && pg.heading, 'solutions page');
+      else if (r.text === 'Solutions') {
+        assert(pg.type === 'solutionsTitle' && book.pages[r.page].type === 'solutions', 'solutions title page, then the grids');
+        // only the word Solutions, centred across and down its page, and no page number
+        const page = book.renderPage(r.page - 1), t = page.commands.filter(c => c.t === 'text');
+        assert(t.length === 1 && t[0].text === 'Solutions', 'the title page holds only "Solutions": ' + t.map(c => c.text).join(','));
+        const w = KS.Text.width(t[0].text, t[0].face, t[0].size), mid = t[0].y - (KS.Text.ascent(t[0].face, t[0].size) - KS.Text.descent(t[0].face, t[0].size)) / 2;
+        assert(Math.abs(t[0].x + w / 2 - (page.box.x + page.box.w / 2)) < 0.01, 'centred across');
+        assert(Math.abs(mid - (page.box.y + page.box.h / 2)) < 0.01, 'centred down');
+        assert(!book.renderPage(r.page).commands.some(c => c.t === 'text' && c.text === 'Solutions' && c.size > 12), 'no title on the first grid page');
+      }
       else if (r.text === 'Play with a Friend') assert(pg.type === 'game' && pg.sheet === 0, 'game page');
       else if (r.text === 'Thank You') assert(pg.type === 'thanks', 'thanks page');
       else {
