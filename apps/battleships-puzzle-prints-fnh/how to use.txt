@@ -1,0 +1,46 @@
+BATTLESHIPS PUZZLE PRINTS
+=========================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install.
+
+1. Pick a Quick start preset (or set the grid size, number of puzzles and difficulty).
+2. Click Create puzzles and wait for the green "Ready for KDP" status.
+3. Click Download PDF and upload it to KDP as the paperback manuscript (no bleed, black & white).
+
+What is in the book
+- Title, copyright and contents pages.
+- A How to Play page: the rules, an example puzzle with its solution, what each given
+  piece means (water, submarine, end of a ship, middle piece) and the fleet of each grid size.
+- A Solving Tips page: 8 patterns with pictures (0 rows, ship corners, submarines,
+  rounded ends, middle pieces, the biggest ship left, ...).
+- The puzzles, each level (and each grid size of a mixed book) starting on a new page.
+  Under every puzzle: the fleet to find (for example 1 x 4, 2 x 3, 3 x 2, 4 x 1).
+- Solutions with the whole fleet drawn in.
+- Play with a Friend: two-player game sheets (My Fleet and Enemy Waters, A-J and 1-10),
+  in pairs for Player 1 and Player 2. Choose 2, 4, 6 or 10 pages, or turn them off.
+- A thank-you page.
+
+Grid sizes: 6 x 6 (kids and beginners), 8 x 8, 10 x 10 (classic), 12 x 12, 15 x 15, or
+"Mixed" sizes that grow from small to large grids inside each level.
+Levels: Easy, Medium, Hard and Expert (6 x 6 has no Expert).
+- Easy: the row and column numbers and the given pieces are enough.
+- Medium: you also need the fleet (which ships are still missing).
+- Hard: you look at a whole row or column, or where the biggest ship can still go.
+- Expert: you need short "what if" tries.
+
+Every puzzle has exactly one solution: the app solves each one step by step with logic only,
+and grids up to 12 x 12 are also checked by a second, brute-force solver.
+
+Big grids take longer: a 15 x 15 Expert puzzle can take a few seconds, so a big Expert book
+needs a few minutes. You can keep working on the other settings meanwhile.
+
+Tips
+- Under Page you can hide the fleet under each puzzle, and choose whether the solutions show
+  the row and column numbers (turning them off fits more solutions on a page).
+- The same Seed (under Advanced) always gives the same puzzles. Click New puzzles for a new set.
+- "Battleship" is a trademark of a toy company for its board game. The puzzle is widely
+  sold as "Battleships" or "Battleship Solitaire" logic puzzles; keep the toy company's
+  name and logo off your cover.
+
+If you have any questions, feel free to let me know.
