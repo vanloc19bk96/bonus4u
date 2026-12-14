@@ -1,0 +1,68 @@
+MORSE CODE PUZZLE PRINTS
+========================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install. ChatGPT in step 3 is the only part
+that needs the internet, and you open that yourself.
+
+The book: each puzzle is a sentence (a famous quote, a proverb, a Bible verse, a fun fact,
+a joke...) written in International Morse code. Every letter is printed as its dots and
+dashes with a line above it; the solver looks each one up and writes the letter on the line.
+A slash ( / ) stands between words, as Morse operators write it.
+
+What is in the book
+- Title and copyright pages.
+- How to Solve: the rules, tips and a worked example.
+- The Code Chart: every letter, number and punctuation mark in Morse.
+- The Morse Tree: a picture to read Morse fast (dot = left, dash = right).
+- A puzzle log to tick off each puzzle.
+- The puzzles, easiest first (each level opens with its own page in a mixed book), with a
+  small alphabet chart at the foot of every puzzle page.
+- Hints (one word of each puzzle), the solutions, a closing note, and the chart again at the
+  back.
+
+1. The book: who will solve it (adults, the whole family, or kids 8 to 12), what the hidden
+   sentences are, how many puzzles (10 to 700), the title and your pen name.
+2. Puzzles and pages: the level, how the name under a quote is shown, what goes in the book,
+   the page size, the most puzzles a page and the text size.
+     Easy: short messages, three letters given (four for kids).
+     Medium: longer messages, one letter given (two for kids).
+     Hard: the longest messages, no letters given.
+     Mixed: the easier puzzles first, then the harder ones. Under "The mix" choose the share
+     of each level.
+   Morse is wide, so a page holds one long message or two or three short ones: short messages
+   share a page, a long one gets a page of its own. "Puzzles on a page" is the most a page takes.
+   In the book: the Morse chart on every puzzle page, the slash between words, the chart again
+   at the back, hints, the puzzle log and difficulty stars can each be turned off.
+   On small pages with big text there is not always room for the chart on every puzzle page:
+   the app then leaves it off and step 4 says so (the full chart stays at the front).
+   LARGE PRINT: under "Text size and large print" choose Large print (16 pt). Only 16 pt is
+   called "Large Print" on the title page and cover: that is the size KDP counts as large print.
+3. Write the puzzles. Two ways, and you can mix them:
+     a) Quick start (famous quotes, inspiring quotes, proverbs): click "Fill from the library".
+        180 famous quotes and proverbs from public-domain books, each checked against its source.
+     b) ChatGPT: click "Copy prompt", click "Open ChatGPT", paste and press Enter, click
+        "Copy code" on its reply, paste it into the box and click "Add to book". Do the same for
+        every prompt. The prompts ask for sentences that fit the page at your settings.
+   The app writes every sentence in Morse code itself, from the official chart, so ChatGPT never
+   writes any dots or dashes and they are always right.
+   CHECK THE QUOTES: chat models sometimes put a famous name on a line that person never said.
+   Use the check prompt, and look up any quote you are unsure of before you publish.
+   FIXING A PUZZLE: click "Edit" next to it and change the sentence or the name. You see the
+   Morse as the page prints it, the given letters and the hint word.
+4. Check and download: when every item is green, click "Download book PDF". Lower down: the same
+   pages for PowerPoint or Canva (.pptx), or as pictures (.zip of PNG).
+
+COVER: click "Book cover" at the top of the left panel. Pick one of the 19 templates. The Morse
+phrase on the cover is decoration and never comes from your book.
+
+Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.
+The book PDF is the manuscript; the cover PDF is "a cover you already have".
+Download the cover again whenever the page count changes (the spine width follows it).
+KDP asks whether AI helped make the book: if ChatGPT wrote the sentences, answer yes for the
+text. Quotes from the app's library are public domain and were not written by AI.
+
+The app does not keep your work in the browser: closing or reloading the tab clears it.
+Click "Save project file" to keep your work; open it later with "Open project file".
+
+If you have any questions, feel free to let me know.
