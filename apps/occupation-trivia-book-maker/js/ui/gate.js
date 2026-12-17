@@ -1,9 +1,9 @@
 /*
  * The NAZO BOX bonus activate key: the app opens only after the NZB-... key from the bonus delivery
- * is typed. One key opens all four NAZO BOX bonuses: Murder Archive Studio, Nostalgia Trivia Book
- * Maker, Occupation Trivia Book Maker and the NAZO BOX Listing Launchpad.
+ * is typed. One key opens the NAZO BOX bonuses that are locked: Murder Archive Studio, Occupation
+ * Trivia Book Maker and the NAZO BOX Listing Launchpad (Nostalgia Trivia Book Maker needs no key).
  *
- * This file is the same in the three book makers (the tests check it). Only salted, stretched
+ * This file is the same in both book makers (the tests check it). Only salted, stretched
  * SHA-256 hashes of the key live here, never the key itself: the bonus4u repo is public.
  *
  * Remembered on this computer: the hash under STORE, so the key is asked for once. The Launchpad
@@ -13,7 +13,7 @@
  *
  * New key: lock the Launchpad with it (apps/nazo-box-launchpad/tools/encrypt-key.mjs), then
  * node apps/nazo-box-launchpad/tools/gate-hash.js NZB-... and add the printed hash to HASHES
- * in all three gate.js files.
+ * in both gate.js files.
  */
 (function (root) {
   'use strict';

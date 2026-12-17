@@ -1,6 +1,6 @@
 /*
  * Checks the NAZO BOX bonus activate key screen (js/ui/gate.js): node tests/gate.js
- * The same file is in Murder Archive Studio, Nostalgia Trivia Book Maker and Occupation Trivia Book Maker.
+ * The same file is in Murder Archive Studio and Occupation Trivia Book Maker.
  * To check the real key without writing it into a file: NZB_KEY=NZB-... node tests/gate.js
  */
 'use strict';
@@ -12,7 +12,7 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const APPS = path.join(ROOT, '..');
-const MAKERS = ['murder-archive-studio', 'nostalgia-trivia-book-maker', 'occupation-trivia-book-maker'];
+const MAKERS = ['murder-archive-studio', 'occupation-trivia-book-maker'];
 const gateSrc = fs.readFileSync(path.join(ROOT, 'js/ui/gate.js'), 'utf8');
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('ok  ' + name); }
@@ -77,7 +77,7 @@ test('the Launchpad remembers its key where gate.js looks for it', () => {
   assert(lp.includes("const STORAGE_KEY   = '" + G.LAUNCHPAD_STORE + "'"), 'Launchpad STORAGE_KEY differs');
 });
 
-test('gate.js is the same in all three book makers', () => {
+test('gate.js is the same in both book makers', () => {
   MAKERS.forEach((app) => {
     const f = path.join(APPS, app, 'js/ui/gate.js');
     assert(fs.existsSync(f), app + ' has no gate.js');
