@@ -375,7 +375,7 @@ function checkPage(pg) {
     console.log('     ' + out);
   });
 
-  await test('access key: SHA-256 matches Node, only hashes are stored, wrong keys are refused, one key for three apps', () => {
+  await test('access key: SHA-256 matches Node, only hashes are stored, wrong keys are refused, one key for both apps', () => {
     env.load('js/ui/gate.js');
     const G = CX.gate, crypto = require('crypto');
     const must = (c, msg) => { if (!c) throw new Error(msg); };
@@ -387,10 +387,10 @@ function checkPage(pg) {
     must(!/(KDP|BTB|CXO|ERB)-[A-HJ-NP-Z2-9]{4}-/.test(src.replace(/(KDP|BTB|CXO)-ABCD-EFGH/gi, '')), 'a plain key is written in gate.js');
     ['', 'KDP-AAAA-AAAA-AAAA-AAAA', 'kdp', 'BTB-AAAA-AAAA-AAAA-AAAA', 'CXO-AAAA-AAAA-AAAA-AAAA'].forEach((k) => must(!G.check(k), 'accepted ' + JSON.stringify(k)));
     must(G.hashKey('kdp abcd efgh-2345') === G.hashKey('KDP-ABCD-EFGH-2345'), 'case, spaces and dashes are ignored');
-    // The shared part (salt, hashes, where it is remembered) is the same in all three apps' gate.js.
+    // The shared part (salt, hashes, where it is remembered) is the same in both apps' gate.js.
     const shared = (s) => (s.match(/  var SHARED = \{[\s\S]*?\n  \};/) || [''])[0];
     must(shared(src), 'SHARED block missing');
-    ['escape-room-book-maker', 'birthday-trivia-book-maker', 'cross-it-out-puzzle-prints'].forEach((app) => {
+    ['escape-room-book-maker', 'birthday-trivia-book-maker'].forEach((app) => {
       const f = path.join(env.ROOT, '..', app, 'js/ui/gate.js');
       if (fs.existsSync(f)) must(shared(fs.readFileSync(f, 'utf8')) === shared(src), app + ' has a different shared key');
     });

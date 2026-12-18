@@ -387,7 +387,7 @@
     dom.registerFonts().then(start, start);
   }
 
-  function begin() { CX.gate.open(boot); }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin);
-  else begin();
+  // no access key: the app opens straight away
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })(window);

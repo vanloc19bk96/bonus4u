@@ -3,12 +3,12 @@
  * hashes of the keys live in this file, never the keys themselves. A key that worked is
  * remembered on this computer (as its hash) so it is asked for once.
  *
- * One key opens all three makers: Escape Room Book Maker, Birthday Trivia Book Maker and
- * Cross It Out Puzzle Prints. SHARED is the same in each app's gate.js, and so is where the
- * key is remembered, so a key typed in one app also opens the others in the same browser.
+ * One key opens both Escape Room Book Maker and Birthday Trivia Book Maker (Cross It Out Puzzle
+ * Prints needs no key). SHARED is the same in each app's gate.js, and so is where the key is
+ * remembered, so a key typed in one app also opens the other in the same browser.
  * OWN holds the keys this app had before the shared one; they still open this app only.
- * New shared key: node tools/make-key.js, then add the printed hash to SHARED.hashes in all
- * three gate.js files.
+ * New shared key: node tools/make-key.js, then add the printed hash to SHARED.hashes in both
+ * gate.js files.
  */
 (function (root) {
   'use strict';
