@@ -1,20 +1,27 @@
 /*
  * The grid: where the black squares go, and the words that fill it.
  *
- * A codeword grid is a crossword without clues, so every letter must be checked: every white
- * square sits in an across word and a down word, each at least 3 letters long. The black squares
- * are symmetric under a half turn, like a printed crossword, no word is longer than maxRun, and
- * the white squares form one connected piece.
+ * Two kinds of pattern, both symmetric under a half turn like a printed crossword, with words of
+ * 3 letters or more, none longer than maxRun, and the white squares in one connected piece:
+ *   - pattern(): the dense one. Every white square sits in an across word and a down word. It needs
+ *     a big word list: a theme list fills about a fifth of it at best.
+ *   - openPattern(): the lattice of newspaper codewords, where some squares sit in one word only.
+ *     A theme list can fill all of it, so books with theme words use this one.
  *
  * The filler is a backtracking search: the slot with the fewest words that still fit goes first,
  * every word placed is checked against its crossings, and no word appears twice in a grid. Words
- * come from the common lists (the most common first, with some chance). A search that runs too
+ * come from the common lists (the most common first, with some chance), the buyer's theme words
+ * ahead of them all. A search that runs too
  * long gives up, and the caller tries a fresh pattern.
  */
 (function (root) {
   'use strict';
   var CX = root.CX = root.CX || {};
   var W = CX.words, A = 65;
+  // The edge a buyer's theme word gets over an everyday word, in the filler's log-count score.
+  var THEME_BONUS = 4;
+  // Repairs tried per slot of the grid, and the search each may spend.
+  var REPAIRS = 30, REPAIR_NODES = 800;
 
   // ---------- the pattern ----------
 
@@ -134,6 +141,41 @@
     }
     return null;
   }
+
+  // Is this a good open pattern: words of 3 or more, every white square in a word, one piece?
+  function openOk(b, n) {
+    for (var l = 0; l < n; l++) {
+      var runs = runsOf(function (i) { return b[l * n + i]; }, n).concat(runsOf(function (i) { return b[i * n + l]; }, n));
+      for (var i = 0; i < runs.length; i++) if (runs[i][1] === 2) return false;
+    }
+    var S = slots(b, n);
+    for (var k = 0; k < n * n; k++) if (!b[k] && S.across[k] < 0 && S.down[k] < 0) return false;
+    return connected(b, n);
+  }
+
+  /*
+   * An open pattern for an odd n: words run along every second row and column, and black squares
+   * (with their half-turn twins) cut the ones longer than maxRun. Returns null when none is found.
+   */
+  function openPattern(n, rng, opts) {
+    var maxRun = (opts || {}).maxRun || Math.min(n, 8);
+    for (var attempt = 0; attempt < 300; attempt++) {
+      var b = new Uint8Array(n * n), stuck = false;
+      for (var r = 1; r < n; r += 2) for (var c = 1; c < n; c += 2) b[r * n + c] = 1;
+      while (!stuck) {
+        var long = slots(b, n).list.filter(function (s) { return s.n > maxRun; });
+        if (!long.length) return openOk(b, n) ? b : null;
+        var cells = rng.shuffle(rng.pick(long).cells.slice());
+        stuck = true;
+        for (var i = 0; i < cells.length && stuck; i++) {
+          var k = cells[i], t = n * n - 1 - k;
+          b[k] = 1; b[t] = 1;
+          if (openOk(b, n)) stuck = false; else { b[k] = 0; b[t] = 0; }
+        }
+      }
+    }
+    return null;
+  }
   function count(b) { var s = 0; for (var i = 0; i < b.length; i++) s += b[i]; return s; }
 
   // The first all-white 3 x 5 or 5 x 3 area: { r, c, h, w }, or null.
@@ -150,15 +192,19 @@
     return null;
   }
 
-  // The words of a pattern: [{ cells: [index], h: bool, n }], and per cell its across and down slot.
+  // The words of a pattern: [{ cells: [index], h: bool, n }], and per cell its across and down slot
+  // (-1: the square is in no word that way).
+  // A lone square between two blacks is no word.
   function slots(b, n) {
     var out = [], across = new Int16Array(n * n).fill(-1), down = new Int16Array(n * n).fill(-1);
     for (var r = 0; r < n; r++) runsOf(function (i) { return b[r * n + i]; }, n).forEach(function (x) {
+      if (x[1] < 2) return;
       var cells = [];
       for (var i = 0; i < x[1]; i++) { cells.push(r * n + x[0] + i); across[r * n + x[0] + i] = out.length; }
       out.push({ cells: cells, h: true, n: x[1] });
     });
     for (var c = 0; c < n; c++) runsOf(function (i) { return b[i * n + c]; }, n).forEach(function (x) {
+      if (x[1] < 2) return;
       var cells = [];
       for (var i = 0; i < x[1]; i++) { cells.push((x[0] + i) * n + c); down[(x[0] + i) * n + c] = out.length; }
       out.push({ cells: cells, h: false, n: x[1] });
@@ -170,7 +216,9 @@
 
   /*
    * Fills pattern b (n x n) with words of lex. Returns { letters: 'ABC#...' } or null.
-   * opts: { nodes (search limit), seedWords: [words to try to place first] }.
+   * opts: { nodes (search limit), themeBonus (how strongly the buyer's own words of lex.own are
+   * favoured, 0: not at all), avoid: { word: times } (theme words the book's other puzzles use already) }.
+   * The result's theme: the buyer's words in the grid.
    */
   function fill(b, n, lex, rng, opts) {
     opts = opts || {};
@@ -179,6 +227,7 @@
     var filled = new Uint8Array(ns), cnt = new Int32Array(ns).fill(-1);
     var used = {};      // word -> 1
     var nodes = 0, limit = opts.nodes || 4000;
+    var ownIdx = lex.ownIdx || {}, bonus = opts.themeBonus === undefined ? THEME_BONUS : +opts.themeBonus;
     var cross = list.map(function (s) {
       return s.cells.map(function (k) { return s.h ? S.down[k] : S.across[k]; });
     });
@@ -249,9 +298,16 @@
      * The words for slot s, best first. A sample of the words that fit (the most common words
      * favoured) is scored by how many words each leaves for the slots it crosses: a word that
      * leaves a crossing with nothing is dropped, and one that keeps the crossings open goes first.
+     * The buyer's theme words that fit always join the sample, and score well ahead of the rest,
+     * so every slot takes one when the crossings allow it.
      */
     function candidates(s, max) {
-      var sl = list[s], m = mask(s), L = lex.fill[sl.n], pool = [];
+      var sl = list[s], m = mask(s), L = lex.fill[sl.n], pool = [], mine = [];
+      var oi = bonus > 0 ? ownIdx[sl.n] || [] : [];
+      for (var o0 = 0; o0 < oi.length; o0++) {
+        var id = oi[o0];
+        if (!m || m[id >> 5] & (1 << (id & 31))) mine.push(id);
+      }
       if (!m) {
         for (var t = 0; t < 400; t++) pool.push(rng.int(L.words.length));
       } else {
@@ -263,7 +319,7 @@
       // a sample, the core words three times as likely
       var keyed = pool.map(function (i) { return { i: i, k: rng.next() * (L.tier[i] ? 3 : 1) }; });
       keyed.sort(function (a, b) { return a.k - b.k; });
-      keyed = keyed.slice(0, 60);
+      keyed = rng.shuffle(mine).slice(0, 40).map(function (i) { return { i: i, own: 1 }; }).concat(keyed.slice(0, 60));
       // the crossings still open, with the words that fit them now
       var open = [];
       for (var q = 0; q < sl.n; q++) {
@@ -277,7 +333,7 @@
         var word = L.words[keyed[j].i];
         if (seen[word] || used[word]) continue;
         seen[word] = 1;
-        var score = L.tier[keyed[j].i] ? -1.6 : 0, dead = false;
+        var score = keyed[j].own ? bonus * worth(word) : L.tier[keyed[j].i] ? -1.6 : 0, dead = false;
         for (var o = 0; o < open.length && !dead; o++) {
           var op = open[o], bs = op.L.bits[op.pos * 26 + word.charCodeAt(op.q) - A], c = 0;
           for (var k = 0; k < op.L.nw; k++) { var v = op.m[k] & bs[k]; if (v) c += W.popcount(v); }
@@ -287,6 +343,23 @@
       }
       scored.sort(function (a, b) { return b.k - a.k; });
       return scored.slice(0, max).map(function (x) { return x.w; });
+    }
+
+    // for the repairs: the whole state, kept and put back
+    function snapshot() { return { letters: letters.slice(), filled: filled.slice(), used: Object.assign({}, used) }; }
+    function restore(z) { letters.set(z.letters); filled.set(z.filled); used = z.used; }
+    /*
+     * What a theme word adds: a long one more than a short one (a 3-letter word like OWE says little
+     * about the theme), and somewhat less each time the book's other puzzles use it already: a theme
+     * word used before still beats an everyday word.
+     */
+    function uses(w) { return (opts.avoid && opts.avoid[w]) || 0; }
+    function worth(w) { return (w.length >= 5 ? 1.3 : w.length === 4 ? 1 : 0.7) * (0.25 + 0.75 / (1 + uses(w))); }
+    function fresh(w) { return lex.own[w] && !uses(w); }
+    function themeScore() {
+      var c = 0;
+      for (var s = 0; s < ns; s++) { var w = wordAt(s); if (lex.own[w]) c += worth(w); }
+      return c;
     }
 
     function search() {
@@ -311,24 +384,54 @@
       return false;
     }
 
-    // theme words first: each goes into a random slot of its length if it fits there
-    var placed = [];
-    (opts.seedWords || []).forEach(function (w) {
-      if (used[w]) return;
-      var fits = [];
-      for (var s = 0; s < ns; s++) if (!filled[s] && list[s].n === w.length) fits.push(s);
-      rng.shuffle(fits);
-      for (var f = 0; f < fits.length; f++) {
-        var s2 = fits[f], m = mask(s2), L = lex.fill[w.length], idx = L.at[w];
-        if (idx === undefined || (m && !(m[idx >> 5] & (1 << (idx & 31))))) continue;
-        if (place(s2, w)) { placed.push(w); break; }
-      }
-    });
-
     if (!search()) return null;
+
+    /*
+     * Then more of the buyer's theme words, by small repairs: a slot without one is cleared with
+     * the slots around it (its crossings and theirs), takes a theme word, and the cleared slots
+     * are filled again. The change stays only when the grid gains theme words. Words that are not
+     * yet in the book's other puzzles (opts.avoid) are tried first.
+     */
+    if (bonus > 0 && lex.own) {
+      var have = themeScore();
+      for (var it = 0, iters = REPAIRS * ns; it < iters; it++) {
+        var cand = [];
+        for (var s0 = 0; s0 < ns; s0++) if (ownIdx[list[s0].n] && !fresh(wordAt(s0))) cand.push(s0);
+        if (!cand.length) break;
+        var T = rng.pick(cand), inR = {}, ring = [T];
+        inR[T] = 1;
+        for (var d = 0; d < 2; d++) {
+          var next = [];
+          ring.forEach(function (x) { cross[x].forEach(function (y) { if (y >= 0 && !inR[y]) { inR[y] = 1; next.push(y); } }); });
+          ring = next;
+        }
+        var z = snapshot(), region = Object.keys(inR).map(Number);
+        region.forEach(function (x) { filled[x] = 0; delete used[wordAt(x)]; });
+        region.forEach(function (x) {
+          list[x].cells.forEach(function (k) { if ((S.across[k] < 0 || inR[S.across[k]]) && (S.down[k] < 0 || inR[S.down[k]])) letters[k] = -1; });
+        });
+        cnt.fill(-1);
+        var Lt = lex.fill[list[T].n], m = mask(T), rec = null;
+        var pool = rng.shuffle(ownIdx[list[T].n].slice()).sort(function (x, y) { return uses(Lt.words[x]) - uses(Lt.words[y]); });
+        for (var o = 0; o < pool.length && !rec; o++) {
+          var id = pool[o];
+          if ((m && !(m[id >> 5] & (1 << (id & 31)))) || used[Lt.words[id]]) continue;
+          rec = place(T, Lt.words[id]);
+        }
+        var kept = false;
+        if (rec) {
+          limit = nodes + REPAIR_NODES;
+          if (search()) { var sc = themeScore(); if (sc > have + 1e-9) { have = sc; kept = true; } }
+        }
+        if (!kept) { restore(z); cnt.fill(-1); }
+      }
+    }
+
     var out = '';
     for (var k = 0; k < n * n; k++) out += b[k] ? '#' : String.fromCharCode(A + letters[k]);
-    return { letters: out, nodes: nodes, theme: placed };
+    var theme = [];
+    if (lex.own) for (var s = 0; s < ns; s++) { var tw = wordAt(s); if (lex.own[tw]) theme.push(tw); }
+    return { letters: out, nodes: nodes, theme: theme };
   }
 
   // Every word of a filled grid: [{ word, cells, h }].
@@ -340,5 +443,5 @@
     });
   }
 
-  CX.grid = { pattern: pattern, slots: slots, fill: fill, wordsOf: wordsOf, connected: connected };
+  CX.grid = { pattern: pattern, openPattern: openPattern, slots: slots, fill: fill, wordsOf: wordsOf, connected: connected };
 })(typeof window !== 'undefined' ? window : globalThis);

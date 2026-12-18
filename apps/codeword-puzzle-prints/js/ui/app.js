@@ -96,7 +96,7 @@
   // ---------- step 2: the puzzles ----------
   function body2() {
     var p = state.p, pl = p.plan;
-    var out = [h('p', { class: 'lead' }, 'Choose the grid and the level, then let the app make the puzzles. Every puzzle uses everyday words only and is solved by the app before it goes in the book.')];
+    var out = [h('p', { class: 'lead' }, 'Choose the grid and the level, then let the app make the puzzles. Every puzzle uses everyday words (and your theme words, if you add some) and is solved by the app before it goes in the book.')];
     out.push(h('div', { class: 'field' }, [h('div', { class: 'field-label' }, 'Grid size'), h('div', { class: 'cards four' }, M.SIZES.map(function (s) {
       return radio('size', s.label, s.hint, pl.size === s.n, function () { pl.size = s.n; changed(true); });
     }))]));
@@ -114,7 +114,7 @@
     function ownInfo() {
       var all = P.ownWords(pl), fit = P.ownFitting(pl), max = M.size(pl.size).maxRun, lex = CX.words.lexicon(pl.spelling);
       var fresh = fit.filter(function (w) { return !lex.known[w]; });
-      ownNote.textContent = !all.length ? 'Optional. Each puzzle tries to hide up to four of your words among the everyday words.'
+      ownNote.textContent = !all.length ? 'Optional. The puzzles are built from your words. With a long list (about 120 words or more, 3 to 6 letters) most 9 × 9 puzzles hold nothing else; a shorter list or a bigger grid gets everyday words where yours do not fit.'
         : U.plural(fit.length, 'word') + ' will be used' + (all.length > fit.length ? ' (' + (all.length - fit.length) + ' longer than ' + max + ' letters do not fit this grid)' : '') +
           (fresh.length ? '. Not in the word list, added for this book: ' + fresh.slice(0, 8).join(', ') + (fresh.length > 8 ? '…' : '') + '. Check their spelling.' : '.');
     }
@@ -243,7 +243,7 @@
         lv.label + ' · ' + d.n + ' × ' + d.n + ' · ' + words.length + ' words · ' + d.key.length + ' different letters.',
         'Starter letters: ' + d.given.map(function (g) { return g + ' = ' + d.key[g - 1]; }).join(', ') + '.',
         'Solved by the app in ' + d.steps + ' steps, one certain word at a time; at the hardest step the easiest word had ' + Math.round(d.hardest * 100) + '% of its letters showing.',
-        d.theme && d.theme.length ? 'Theme words: ' + d.theme.join(', ') + '.' : null,
+        d.theme && d.theme.length ? 'Theme words (' + d.theme.length + ' of ' + words.length + '): ' + d.theme.join(', ') + '.' : null,
         P.status(p, x) === 'old' ? 'Made for other settings: it stays out of the book until it is made again.' : null
       ].filter(Boolean).forEach(function (t) { facts.appendChild(h('li', null, t)); });
     }

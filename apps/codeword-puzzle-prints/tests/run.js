@@ -156,6 +156,47 @@ function clash(pg) {
     P.puzzles(p).forEach((x) => { const d = P.makeOne(p, x); ok(d, 'no themed puzzle'); used += d.theme.length; eq(M.check(d, 'us', own), []); });
     ok(used >= 4, 'theme words used: ' + used);
   });
+  await test('theme words: a long list fills nearly every grid by itself, spread over the book', () => {
+    const p = P.newProject();
+    p.seed = 'theme-long'; p.plan.size = 9; p.plan.level = 'easy'; p.plan.count = 10;
+    p.plan.own = 'BED RUG CUP MOP MAT FAN TAP BIN MUG JAR PAN POT LID TUB KEY BOX BAG PEG PIN TIN CAN JUG SOFA LAMP DOOR WALL ROOF SINK SOAP DESK OVEN BOWL TRAY ' +
+      'VASE BATH TILE LOCK KNOB BELL CORD PLUG PIPE HOSE DUST WASH IRON HOME ROOM HALL YARD LAWN GATE SHED DECK STEP RAIL NAIL GLUE BULB VENT COMB HOOK CHAIR ' +
+      'TABLE CLOCK SHELF BROOM TOWEL FLOOR FRAME BRUSH PORCH STOOL QUILT PLATE CHEST COUCH SHEET SHADE BLIND LATCH HINGE SCREW DRILL PAINT ATTIC DRAIN ' +
+      'CLEAN RINSE SCRUB SWEEP KNIFE SPOON CLOTH APRON TIMER MIXER RADIO PHONE FENCE PLANT GRILL TOAST STOVE MIRROR PILLOW CARPET WINDOW KETTLE BUCKET ' +
+      'DRAWER CLOSET GARAGE CANDLE BASKET BOTTLE SPONGE FAUCET SHOWER SOCKET SWITCH HANGER FRIDGE NAPKIN SAUCER LADDER HAMMER';
+    const own = P.ownFitting(p.plan), set = new Set(own), distinct = new Set();
+    let theme = 0, words = 0;
+    P.puzzles(p).forEach((x) => {
+      const d = P.makeOne(p, x);
+      ok(d, 'no themed puzzle');
+      eq(M.check(d, 'us', own), []);
+      const ws = G.wordsOf(d.rows, d.n).map((w) => w.word);
+      eq(d.theme.slice().sort(), ws.filter((w) => set.has(w)).sort(), 'the theme list should be the theme words in the grid');
+      theme += d.theme.length; words += ws.length;
+      d.theme.forEach((w) => distinct.add(w));
+    });
+    ok(theme / words >= 0.9, 'theme share ' + (theme / words).toFixed(2));
+    ok(distinct.size >= 60, 'distinct theme words ' + distinct.size);
+  });
+  await test('open patterns: half-turn symmetric, words of 3+ letters, every white square in a word, connected', () => {
+    M.SIZES.forEach((sz) => {
+      for (let i = 0; i < 6; i++) {
+        const n = sz.n, b = G.openPattern(n, CX.util.makeRng('open' + i + n), { maxRun: sz.maxRun });
+        ok(b, 'no open pattern for ' + n);
+        for (let k = 0; k < n * n; k++) eq(b[k], b[n * n - 1 - k], 'not symmetric');
+        const S = G.slots(b, n);
+        S.list.forEach((s) => ok(s.n >= 3 && s.n <= sz.maxRun, 'word of ' + s.n + ' letters in ' + n));
+        for (let k = 0; k < n * n; k++) if (!b[k]) ok(S.across[k] >= 0 || S.down[k] >= 0, 'a square in no word');
+        ok(G.connected(b, n), 'not connected');
+      }
+    });
+  });
+  await test('theme words: puzzles of the old dense grids are out of date, books without theme words are not', () => {
+    const p = P.newProject(), x = { id: 'p1', index: 0 };
+    ok(!/open/.test(P.specKey(P.spec(p, x))), 'no theme words: the key should stay as it was');
+    p.plan.own = 'snow gift star';
+    ok(/\|open$/.test(P.specKey(P.spec(p, x))), 'theme words: a new key');
+  });
   await test('UK spelling makes puzzles', () => {
     const pz = M.puzzle({ n: 13, level: 'medium', spelling: 'uk', own: [], seed: 'uk' });
     ok(pz && !M.check(pz, 'uk').length, 'UK puzzle');

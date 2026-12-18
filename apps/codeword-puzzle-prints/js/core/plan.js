@@ -38,7 +38,8 @@
     var pl = project.plan, own = ownFitting(pl);
     return { n: pl.size, level: levelOf(project, pz), spelling: pl.spelling, own: own };
   }
-  function specKey(sp) { return [sp.n, sp.level, sp.spelling, CX.util.hashString(sp.own.join(','))].join('|'); }
+  // (themed puzzles of the old dense grids, few theme words in each, count as out of date)
+  function specKey(sp) { return [sp.n, sp.level, sp.spelling, CX.util.hashString(sp.own.join(','))].concat(sp.own.length ? ['open'] : []).join('|'); }
   function seedOf(project, pz, ver) { return project.seed + '|' + pz.id + '|' + (ver || 0); }
 
   // The puzzles of the book in order: [{ id, no (1-based), index (0-based) }].
@@ -70,9 +71,11 @@
    * version is another puzzle for the same settings). Returns the puzzle, or null.
    */
   function makeOne(project, x, ver) {
-    var sp = spec(project, x), pz = null;
+    var sp = spec(project, x), pz = null, avoid = [];
     ver = ver || 0;
-    for (var t = 0; t < 4 && !pz; t++) pz = M.puzzle(Object.assign({ seed: seedOf(project, x, ver + (t ? '.' + t : '')) }, sp));
+    // theme words already in the book's other puzzles: this one favours the rest
+    if (sp.own.length) Object.keys(project.puzzles).forEach(function (id) { if (id !== x.id) avoid = avoid.concat(project.puzzles[id].theme || []); });
+    for (var t = 0; t < 4 && !pz; t++) pz = M.puzzle(Object.assign({ seed: seedOf(project, x, ver + (t ? '.' + t : '')), avoid: avoid }, sp));
     if (!pz) return null;
     pz.spec = specKey(sp);
     pz.ver = ver;

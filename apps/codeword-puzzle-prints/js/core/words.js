@@ -102,12 +102,26 @@
     return m[sig] || [];
   }
 
-  // Extra words of the buyer's own (a theme list): added to a copy of the lexicon.
+  /*
+   * Extra words of the buyer's own (a theme list): added to a copy of the lexicon. out.own marks
+   * them, out.ownIdx[n] lists their indexes in out.fill[n], so the filler can favour them.
+   * The last copy per spelling is kept: a book's puzzles all share one list.
+   */
+  var ownCache = {};
+  // The index of some words of one length, as in lexicon().fill[n].
+  function index(n, ws) {
+    var nw = Math.ceil(ws.length / 32), bits = [], at = {};
+    for (var p = 0; p < n * 26; p++) bits.push(new Uint32Array(nw));
+    ws.forEach(function (w, i) { at[w] = i; for (var q = 0; q < n; q++) bits[q * 26 + w.charCodeAt(q) - A][i >> 5] |= 1 << (i & 31); });
+    return { n: n, words: ws, tier: new Uint8Array(ws.length), bits: bits, nw: nw, at: at, all: allBits(ws.length) };
+  }
   function withOwn(lex, own) {
     if (!own || !own.length) return lex;
     var key = own.join(',');
     if (lex.ownKey === key) return lex;
     var base = cache[lex.spelling];
+    var kept = ownCache[base.spelling];
+    if (kept && kept.ownKey === key) return kept;
     var out = { spelling: base.spelling, fill: {}, check: {}, known: Object.assign({}, base.known), sigs: {}, ownKey: key, own: {} };
     Object.keys(base.check).forEach(function (k) { out.check[k] = base.check[k].slice(); });
     var add = {};
@@ -132,12 +146,20 @@
     Object.keys(add).forEach(function (k) {
       var n = +k;
       if (out.fill[n]) return;
-      var ws = add[n], nw = Math.ceil(ws.length / 32), bits = [], at = {};
-      for (var p = 0; p < n * 26; p++) bits.push(new Uint32Array(nw));
-      ws.forEach(function (w, i) { at[w] = i; for (var q = 0; q < n; q++) bits[q * 26 + w.charCodeAt(q) - A][i >> 5] |= 1 << (i & 31); });
-      out.fill[n] = { n: n, words: ws, tier: new Uint8Array(ws.length), bits: bits, nw: nw, at: at, all: allBits(ws.length) };
+      out.fill[n] = index(n, add[n]);
     });
     Object.keys(out.check).forEach(function (k) { out.check[k].sort(); });
+    out.ownIdx = {};
+    Object.keys(out.own).forEach(function (w) {
+      var L = out.fill[w.length];
+      if (L && L.at[w] !== undefined) (out.ownIdx[w.length] = out.ownIdx[w.length] || []).push(L.at[w]);
+    });
+    // the buyer's words alone, for grids that hold nothing else (the solver still uses them all)
+    var only = { own: out.own, fill: {}, ownIdx: {} }, byLen = {};
+    Object.keys(out.own).forEach(function (w) { (byLen[w.length] = byLen[w.length] || []).push(w); });
+    Object.keys(byLen).forEach(function (k) { only.fill[k] = index(+k, byLen[k]); only.ownIdx[k] = byLen[k].map(function (w, i) { return i; }); });
+    out.ownOnly = only;
+    ownCache[base.spelling] = out;
     return out;
   }
 

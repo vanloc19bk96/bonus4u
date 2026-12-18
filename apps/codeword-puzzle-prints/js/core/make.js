@@ -34,34 +34,68 @@
   ];
   function size(n) { return SIZES.filter(function (s) { return s.n === +n; })[0] || SIZES[2]; }
 
+  // A filled grid with its number key and the starter letters for level lv; null when none suit it.
+  function finish(f, sz, lv, lex, rng, tries) {
+    var used = {};
+    for (var i = 0; i < f.letters.length; i++) if (f.letters[i] !== '#') used[f.letters[i]] = 1;
+    var key = rng.shuffle(Object.keys(used)).join('');
+    var prep = CX.solve.prepare({ n: sz.n, rows: f.letters, key: key }, lex);
+    var pick = CX.solve.chooseGiven(prep, key, lv.given, rng, function (r) {
+      if (r.hardest < lv.min - 1e-9 || r.hardest >= lv.max || r.opening < lv.opening) return 1e9;
+      return lv.score(r);
+    }, tries);
+    if (!pick) return null;
+    return {
+      n: sz.n, rows: f.letters, key: key, given: pick.given, level: lv.id,
+      hardest: Math.round(pick.hardest * 100) / 100, steps: pick.steps, theme: f.theme || []
+    };
+  }
+
   /*
-   * spec: { n, level, spelling, own: [theme words], seed }. Returns a puzzle or null (rare: the
-   * caller tries again with another seed).
+   * A puzzle for a book with theme words, on an open pattern. First grids of theme words only:
+   * of the first few that can be solved at this level, the one with the fewest words the book has
+   * used already. A list too short for that gets everyday words where its own do not fit, and the
+   * grid with the largest share of theme words.
+   */
+  var ONLY_PATTERNS = 120, ONLY_KEEP = 3, MIXED_PATTERNS = 60, MIXED_KEEP = 3;
+  function themed(sz, lv, lex, rng, avoid) {
+    function best(words, patterns, keep, nodes, score) {
+      var top = null, topScore = -1e9, got = 0;
+      for (var t = 0; t < patterns && got < keep; t++) {
+        var b = CX.grid.openPattern(sz.n, rng, { maxRun: sz.maxRun });
+        var f = b && CX.grid.fill(b, sz.n, words, rng, { nodes: nodes, avoid: avoid });
+        var pz = f && finish(f, sz, lv, lex, rng, 40);
+        if (!pz) continue;
+        got++;
+        var sc = score(pz);
+        if (sc > topScore) { topScore = sc; top = pz; }
+      }
+      return top;
+    }
+    return best(lex.ownOnly, ONLY_PATTERNS, ONLY_KEEP, 1500, function (pz) {
+      return -pz.theme.reduce(function (a, w) { return a + (avoid[w] || 0); }, 0) / pz.theme.length;
+    }) || best(lex, MIXED_PATTERNS, MIXED_KEEP, 4000, function (pz) {
+      return pz.theme.length / CX.grid.wordsOf(pz.rows, pz.n).length;
+    });
+  }
+
+  /*
+   * spec: { n, level, spelling, own: [theme words], seed, avoid: [theme words the book's other
+   * puzzles use, so this one favours the rest] }. Returns a puzzle or null (rare: the caller tries
+   * again with another seed).
    */
   function puzzle(spec) {
     var sz = size(spec.n), lv = level(spec.level), rng = CX.util.makeRng(spec.seed);
     var lex = CX.words.withOwn(CX.words.lexicon(spec.spelling), spec.own);
+    var avoid = {};
+    (spec.avoid || []).forEach(function (w) { avoid[w] = (avoid[w] || 0) + 1; });
+    if (lex.ownOnly) { var th = themed(sz, lv, lex, rng, avoid); if (th) return th; }
     for (var attempt = 0; attempt < 40; attempt++) {
       var b = CX.grid.pattern(sz.n, rng, { maxRun: sz.maxRun, black: sz.black });
       if (!b) continue;
-      // a few theme words per grid, a different few each time
-      var seedWords = spec.own && spec.own.length ? rng.shuffle(spec.own.filter(function (w) { return w.length >= 3 && w.length <= sz.maxRun; }).slice()).slice(0, 4) : [];
-      var f = CX.grid.fill(b, sz.n, lex, rng, { nodes: 4000, seedWords: seedWords });
-      if (!f) continue;
-      var used = {};
-      for (var i = 0; i < f.letters.length; i++) if (f.letters[i] !== '#') used[f.letters[i]] = 1;
-      var key = rng.shuffle(Object.keys(used)).join('');
-      var pz = { n: sz.n, rows: f.letters, key: key };
-      var prep = CX.solve.prepare(pz, lex);
-      var pick = CX.solve.chooseGiven(prep, key, lv.given, rng, function (r) {
-        if (r.hardest < lv.min - 1e-9 || r.hardest >= lv.max || r.opening < lv.opening) return 1e9;
-        return lv.score(r);
-      }, 16);
-      if (!pick) continue;
-      return {
-        n: sz.n, rows: f.letters, key: key, given: pick.given, level: lv.id,
-        hardest: Math.round(pick.hardest * 100) / 100, steps: pick.steps, theme: f.theme || []
-      };
+      var f = CX.grid.fill(b, sz.n, lex, rng, { nodes: 4000, avoid: avoid });
+      var pz = f && finish(f, sz, lv, lex, rng, 16);
+      if (pz) return pz;
     }
     return null;
   }

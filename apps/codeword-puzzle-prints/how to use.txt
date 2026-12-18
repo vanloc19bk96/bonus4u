@@ -19,17 +19,21 @@ Then come the hints (two more letters for every puzzle) and the solutions.
        then hard, each with its own opening page.
      Spelling: American or British.
      Theme words (optional): paste your own words (for a Christmas, garden or Bible book);
-       each puzzle hides up to four of them. Words the list does not know are added for
-       your book, so check their spelling.
+       the puzzles are built from them. With a long list (about 120 words or more, 3 to 6
+       letters) most 9 x 9 puzzles hold nothing but your words. A shorter list or a bigger
+       grid gets everyday words where yours do not fit; click View on a puzzle to see how
+       many of its words are yours. Books with theme words use a more open grid.
+       Words the list does not know are added for your book, so check their spelling.
      In the book: starter letters printed in the grid, hints, puzzle log, difficulty stars.
-   Click "Make the puzzles". 100 puzzles take about half a minute to a minute; you can
+   Click "Make the puzzles". 100 puzzles take about half a minute to a minute
+   (with theme words, one to three minutes); you can
    look through the book on the right while the app works, or click Stop and go on later.
 
    How the app makes sure every puzzle is good:
      - Every word comes from SCOWL, a list of everyday English words. No proper names, no
        abbreviations, and a block list keeps rude, sad or odd words out of the grids.
-     - Every square is in an across word and a down word of at least 3 letters, and no
-       word appears twice in a grid.
+     - Words have at least 3 letters, and no word appears twice in a grid. Without theme
+       words, every square is in an across word and a down word.
      - The app solves every puzzle the way a person does, one certain word at a time, from
        the starter letters only. A puzzle it cannot solve that way never goes in the book,
        so every puzzle has one answer only.
