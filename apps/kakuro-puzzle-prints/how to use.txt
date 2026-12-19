@@ -1,0 +1,60 @@
+KAKURO PUZZLE PRINTS
+====================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install, no AI chat needed: the app makes
+every puzzle itself.
+
+The book: kakuro (cross sums), a crossword with numbers. Every clue is a sum, and no digit
+is used twice in the same sum.
+
+What is in the book, in this order:
+  title page, copyright, "This book belongs to", contents, how to play with an example solved
+  step by step, solving tips, combination tables, puzzle log, the puzzles (each level with its
+  own opening page), solutions, and a closing page.
+  "This book belongs to", contents, combination tables, puzzle log and difficulty stars can be
+  switched off in step 2.
+
+1. The book: how many puzzles (10 to 500), the title and your pen name.
+
+2. Make the puzzles:
+     Grid size: 9 x 9, 11 x 11 (the classic), 13 x 13 or 15 x 15.
+     Level: Easy, Medium, Hard, Expert, or Mixed: easiest first. In a mixed book you choose how
+       much of each level it has (0 leaves a level out).
+   Click "Make the puzzles". 100 puzzles of 11 x 11 take a few seconds; 15 x 15 takes longer.
+
+   How the app makes sure every puzzle is good:
+     - Every puzzle has one answer only. The app proves it before the puzzle goes in the book.
+     - The level is measured, not guessed: the app solves each puzzle the way a person does and
+       notes the hardest step it needs. Easy, medium and hard never need a guess. In an expert
+       puzzle the solver must now and then try a digit and follow it.
+     - Each level is put in order, from the shortest solve to the longest.
+     - Every book starts from its own random number, so your puzzles are not in anyone else's
+       book, and no puzzle appears twice in your book.
+   Click View next to a puzzle to see it and its answer. "New version" swaps it for another.
+   "New set of puzzles" replaces every puzzle of the book.
+   If you change the grid size or the levels later, the button remakes only what no longer fits.
+
+3. Pages and print: page size, text size, puzzles a page, solutions a page, clue squares (black,
+   light gray or white), paper, and the welcome and closing notes.
+   Large print (16 pt): on 8.5 x 11 in the sums are 16 pt or bigger up to 13 x 13, in a book of
+   up to 300 pages. Step 4 warns you when they do not fit.
+   Solutions a page: when a solution gets so small that its sums would be under 7 pt (the KDP
+   minimum), the sums are left out and only the digits are printed.
+
+4. Check and download: when every item is green, click "Download book PDF".
+   "Book for Canva (.pptx)" gives an editable copy of the same pages for Canva.
+   Pictures (PNG), at 300 or 150 dpi: every puzzle and solution, or every page, in one .zip.
+
+COVER: click "Book cover" at the top of the left panel. Pick one of the 12 templates and, if you
+like, other colors. Check the words, then click "Download cover PDF". The grids on the cover are
+made for the cover only, never one from your book.
+
+Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.
+The book PDF is the manuscript; the cover PDF is "a cover you already have".
+Download the cover again whenever the page count changes (the spine width follows it).
+
+The app does not keep your work in the browser: closing or reloading the tab clears it.
+Click "Save project file" to keep your work; open it later with "Open project file".
+
+If you have any questions, feel free to let me know.
