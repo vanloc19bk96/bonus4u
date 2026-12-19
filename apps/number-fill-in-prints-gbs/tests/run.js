@@ -152,6 +152,23 @@ const tests = {
       [p1, p2].forEach((p) => { p.plan.count = 40; P.puzzles(p).forEach((x) => fps.add(P.makeOne(p, x).fp)); });
       eq(fps.size, 80);
     });
+    await test('in order: after arranging, every level runs from the shortest solve to the longest; nothing lost; the book says so only then', () => {
+      const how = (p) => CX.layout.layoutBook(p, {}).pages.filter((g) => g.kind === 'how').map((g) => strs(g).join(' ')).join(' ');
+      ['mixed', 'hard'].forEach((level) => {
+        const p = P.newProject(); p.seed = 'order' + level; p.plan.level = level; p.plan.count = 40;
+        P.puzzles(p).forEach((x) => P.makeOne(p, x));
+        const before = Object.values(p.puzzles).map((d) => d.fp).sort();
+        P.arrange(p);
+        eq(Object.values(p.puzzles).map((d) => d.fp).sort(), before, 'the same puzzles'); eq(P.todo(p).length, 0);
+        P.printed(p).forEach((x, i, a) => { if (i && a[i - 1].data.level === x.data.level) ok(X.effort(a[i - 1].data) <= X.effort(x.data), 'puzzle ' + x.no); });
+        ok(P.ordered(p) && /get a little harder as you go/.test(how(p)));
+        // a new version keeps its place
+        [3, 17, 35].forEach((i) => { const x = P.puzzles(p)[i], e = X.effort(p.puzzles[x.id]); ok(P.makeOne(p, x, 1, e)); ok(Math.abs(X.effort(p.puzzles[x.id]) - e) <= 4, level + ' new version ' + e + ' -> ' + X.effort(p.puzzles[x.id])); });
+        P.arrange(p);
+        const ids = P.puzzles(p).map((x) => x.id).slice(level === 'mixed' ? 28 : 0), a = ids[0], b = ids[ids.length - 1], t = p.puzzles[a]; p.puzzles[a] = p.puzzles[b]; p.puzzles[b] = t;
+        ok(!P.ordered(p) && !/harder as you go/.test(how(p)), 'out of order: the promise goes');
+      });
+    });
     await test('within a level the puzzles get longer through the book', () => {
       X.LEVELS.forEach((lv) => {
         const p = P.newProject(); p.seed = 'ramp'; p.plan.level = lv.id; p.plan.count = 30;
@@ -214,6 +231,7 @@ const tests = {
       const p = P.newProject(); p.seed = 'ns'; p.plan.start = 'none'; p.plan.count = 10; p.book.author = 'X';
       P.puzzles(p).forEach((x) => ok(P.makeOne(p, x)));
       const book = CX.layout.layoutBook(p, {}), how = book.pages.filter((g) => g.kind === 'how').map((g) => strs(g).join(' ')).join(' ');
+      ok(how.indexOf('472') >= 0);
       ok(/Nothing is filled in/.test(how) && !/gray squares/.test(how));
       ok(/No Starter Numbers/.test(P.subtitleIdea(p)) && !/a Starter Number/.test(P.subtitleIdea(p)));
       const back = CX.cover.build(p, 60).items.filter((i) => i.t === 'text').map((i) => i.str).join(' ');
@@ -264,6 +282,12 @@ const tests = {
         sp.forEach((pg) => { checkPage(pg); ok(!clash(pg), clash(pg)); });
       });
       eq(CX.layout.layoutBook(project(13, (q) => { q.book.solPer = 20; }), {}).sol.per, auto.sol.most);
+      ok([4, 6, 9].every((n) => auto.sol.options.indexOf(n) >= 0), '4, 6 and 9 a page for 13 x 13: ' + auto.sol.options);
+      auto.sol.options.forEach((n, i, a) => {
+        if (i) ok(auto.sol.digits[n] < auto.sol.digits[a[i - 1]], 'fewer a page must print bigger');
+        const b = CX.layout.layoutBook(project(13, (q) => { q.book.solPer = n; }), {}), d = b.pages.find((g) => g.kind === 'solutions').items.find((x) => x.t === 'text' && /^\d$/.test(x.str));
+        ok(Math.abs(d.size - auto.sol.digits[n]) < 0.06, 'the size shown is the size printed');
+      });
     });
     await test('the solutions print every digit of every grid', () => {
       const p = project(13, (q) => { q.book.solPer = 1; }), b = CX.layout.layoutBook(p, {});

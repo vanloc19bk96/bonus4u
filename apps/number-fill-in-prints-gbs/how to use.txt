@@ -32,7 +32,8 @@ finds where each one goes. At the back: the solutions.
      - Newspaper-style grids: symmetrical, all in one piece, every square part of one number
        across and one down.
      - Numbers have 3 to 9 digits, none starts with 0, and no number appears twice in a puzzle.
-     - Within each level the puzzles get a little harder page after page.
+     - Each level is put in order, from the shortest solve to the longest, so the puzzles
+       really do get a little harder page after page.
      - Every book starts from its own random number, so your puzzles are not in anyone
        else's book, and no puzzle appears twice in your book.
    Click View next to a puzzle to see it, its list and its answer.
@@ -49,7 +50,9 @@ finds where each one goes. At the back: the solutions.
    Puzzles a page: the list only shows what stays easy to read (on 8.5 x 11 in: a 9 x 9 grid
    up to 3 a page, 11 x 11 and 13 x 13 up to 2). The number list stands under the grid, or
    beside it when that leaves more room.
-   Solutions a page: as many as fit, or fewer (bigger solution grids, more pages).
+   Solutions a page: as many as fit, or fewer (bigger solutions, more pages). The list shows
+   the size of the digits, for example 13 x 13 on 8.5 x 11 in: 9 a page = 8 pt, 6 = 9.6 pt,
+   4 = 12.4 pt. For seniors, 4 or 6 a page is a good choice.
 
 4. Check and download: when every item is green, click "Download book PDF".
    "Book for Canva (.pptx)" gives an editable copy of the same pages for Canva.

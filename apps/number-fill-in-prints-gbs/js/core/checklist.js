@@ -48,6 +48,10 @@
         ? { ok: true, step: 3, label: 'Puzzles a page', detail: want + ' a page, squares ' + (book.G.cell / 72).toFixed(2) + ' in wide.' }
         : { ok: false, step: 3, label: 'Puzzles a page', detail: want + ' ' + P.sizeText(project) + ' puzzles a page do not fit on this page size' + (b.print === 'large' ? ' in large print' : '') + ': the squares and lists would be too small. The book has ' + (got === 1 ? 'one puzzle' : got + ' puzzles') + ' a page now. Pick a bigger page, a smaller grid, or fewer a page in step 3.' });
     }
+    if (book.sol && print) {
+      var solPt = book.sol.digits[book.sol.per], more = solPt < 10 && book.sol.options.length > 1;
+      out.push({ ok: true, step: 3, label: 'Solutions', detail: book.sol.per + ' a page, digits ' + solPt + ' pt.' + (more ? ' Writing for seniors? Choose fewer a page in step 3 for bigger digits.' : '') });
+    }
     var n = book.pages.length, max = CX.kdp.maxPages(b.trim, b.paper);
     out.push({
       ok: n >= CX.kdp.MIN_PAGES && n <= max, step: 1, label: 'Page count',

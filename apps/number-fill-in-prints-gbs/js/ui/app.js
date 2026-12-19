@@ -207,6 +207,7 @@
     } finally {
       if (state.making === mk) state.making = null;
     }
+    P.arrange(p);   // each level from the shortest solve to the longest
     var made = mk.done - failed.length;
     dom.toast(mk.stop ? 'Stopped. ' + U.plural(made, 'puzzle') + ' made; click the button again to go on.' : failed.length ? U.plural(made, 'puzzle') + ' made. Puzzle ' + failed.join(', ') + ' could not be made: click the button again.' : U.plural(made, 'puzzle') + ' made and checked.');
     renderMake(); renderList();
@@ -252,7 +253,7 @@
       { label: 'Show the answer', run: function () { solved = !solved; draw(); this.textContent = solved ? 'Hide the answer' : 'Show the answer'; }, keep: true },
       { label: 'New version', run: function () {
         var d = p.puzzles[x.id];
-        if (!P.makeOne(p, x, (d.ver || 0) + 1)) { dom.toast('No new version this time: try again.'); return; }
+        if (!P.makeOne(p, x, (d.ver || 0) + 1, X.effort(d))) { dom.toast('No new version this time: try again.'); return; }
         draw(); renderList(); changed(); dom.toast('Puzzle ' + x.no + ' replaced.');
       }, keep: true },
       { label: 'Close', primary: true }
@@ -298,10 +299,10 @@
     out.push(field('Puzzles a page', select('fPerPage', perOpts, per, function (v) { b.perPage = +v; changed(true); }),
       !bk.fits[per] ? per + ' ' + P.sizeText(p) + ' puzzles do not fit on one page' + (b.print === 'large' ? ' in large print' : '') + ': the book uses ' + bk.per + ' a page. Pick a bigger page or a smaller grid (step 2) for more.'
         : (most === 1 ? 'With this page size and grid' + (b.print === 'large' ? ' in large print' : '') + ', one a page is the most that stays easy to read. A bigger page or a smaller grid (step 2) gives more.' : 'Up to ' + most + ' a page with this page size and grid' + (b.print === 'large' ? ' in large print' : '') + ': the list only has numbers that keep the squares and the number lists easy to read. Each level starts on a new page.'), 'fPerPage'));
-    var solOpts = [{ v: 0, t: 'As many as fit (' + bk.sol.most + ' a page)' }].concat(bk.sol.options.map(function (n) { return { v: n, t: n + ' a page' }; }));
-    if (b.solPer && bk.sol.options.indexOf(b.solPer) < 0) solOpts.push({ v: b.solPer, t: b.solPer + ' a page (too many: ' + bk.sol.per + ' are used)' });
+    var solOpts = [{ v: 0, t: 'As many as fit (' + bk.sol.most + ' a page · digits ' + bk.sol.digits[bk.sol.most] + ' pt)' }].concat(bk.sol.options.map(function (n) { return { v: n, t: n + ' a page · digits ' + bk.sol.digits[n] + ' pt' }; }));
+    if (b.solPer && bk.sol.options.indexOf(b.solPer) < 0) solOpts.push({ v: b.solPer, t: b.solPer + ' a page (' + bk.sol.per + ' are used)' });
     out.push(field('Solutions a page', select('fSolPer', solOpts, b.solPer, function (v) { b.solPer = +v; changed(true); }),
-      'Fewer a page prints the solution grids bigger and adds pages. The list only has numbers that keep the digits readable.', 'fSolPer'));
+      'Fewer a page prints the solutions bigger and adds pages. For seniors, pick one with digits of 10 to 12 pt or more.', 'fSolPer'));
     out.push(field('Paper', select('fPaper', CX.kdp.PAPERS.map(function (x) { return { v: x.id, t: x.label }; }), b.paper, function (v) { b.paper = v; changed(); }), null, 'fPaper'));
     var est = h('p', { class: 'derived' });
     live.push(function () {

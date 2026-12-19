@@ -276,13 +276,13 @@
   var WANT = 5;        // puzzles of the right level to choose from
   /*
    * spec: { n, level, start ('number': one number filled in | 'none'), seed, stage (0 to 1: where
-   * in its level the puzzle should stand) }. Grids are made until a few have the right level; the
+   * in its level the puzzle should stand), near (instead of stage: the effort to come close to) }. Grids are made until a few have the right level; the
    * one whose solve is as long as the stage asks for is kept. Returns the puzzle, or null.
    */
   function puzzle(spec) {
     var sz = size(spec.n), lv = level(spec.level), n = sz.n, rng = CX.util.makeRng('fill|' + spec.seed + '|' + n + '|' + lv.id + '|' + spec.start);
-    var bd = band(lv, n, spec.start), found = [];
-    for (var t = 0; t < 160 && found.length < WANT; t++) {
+    var bd = band(lv, n, spec.start), found = [], want = spec.near == null ? WANT : WANT * 3;
+    for (var t = 0; t < 160 && found.length < want; t++) {
       if (found.length && t > 90) break;
       var b = pattern(sz, rng);
       if (!b) continue;
@@ -297,9 +297,11 @@
       if (best) found.push(best);
     }
     if (!found.length) return null;
+    if (spec.near != null) return found.sort(function (x, y) { return Math.abs(effort(x) - spec.near) - Math.abs(effort(y) - spec.near); })[0];
     found.sort(function (x, y) { return effort(x) - effort(y); });
     return found[Math.round((spec.stage == null ? 0.5 : spec.stage) * (found.length - 1))];
   }
+  // How long the solve is: the number the puzzles of a level are put in order by.
   function effort(pz) { return pz.rounds + pz.cross * 4; }
 
   // What is wrong with a puzzle (from a file, or fresh): [] when everything holds.

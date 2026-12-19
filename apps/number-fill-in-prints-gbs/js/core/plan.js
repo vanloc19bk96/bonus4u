@@ -65,14 +65,15 @@
   /*
    * Makes puzzle x for the current settings and keeps it in the project. ver: its version (a new
    * version is another puzzle for the same settings). A puzzle the book already has is never
-   * kept twice. Returns the puzzle, or null.
+   * kept twice. near: the effort to come close to (a new version keeps the place in the book).
+   * Returns the puzzle, or null.
    */
-  function makeOne(project, x, ver) {
+  function makeOne(project, x, ver, near) {
     var sp = spec(project, x), pz = null, taken = {}, stage = stageOf(project, x);
     Object.keys(project.puzzles).forEach(function (id) { if (id !== x.id && project.puzzles[id].fp) taken[project.puzzles[id].fp] = 1; });
     ver = ver || 0;
     for (var t = 0; t < 6 && !pz; t++) {
-      pz = X.puzzle(Object.assign({ seed: seedOf(project, x, ver + (t ? '.' + t : '')), stage: stage }, sp));
+      pz = X.puzzle(Object.assign({ seed: seedOf(project, x, ver + (t ? '.' + t : '')), stage: stage, near: near }, sp));
       if (pz && taken[X.fingerprint(pz)]) pz = null;
     }
     if (!pz) return null;
@@ -81,6 +82,30 @@
     pz.fp = X.fingerprint(pz);
     project.puzzles[x.id] = pz;
     return pz;
+  }
+
+  /*
+   * Puts the finished puzzles of each level in order, the shortest solve first, so a level really
+   * does get harder from page to page. Puzzles still to make keep their places.
+   */
+  function arrange(project) {
+    var by = {};
+    puzzles(project).forEach(function (x) { if (status(project, x) === 'ok') { var l = levelOf(project, x); (by[l] = by[l] || []).push(x.id); } });
+    Object.keys(by).forEach(function (l) {
+      var ds = by[l].map(function (id) { return project.puzzles[id]; });
+      ds.sort(function (a, b) { return X.effort(a) - X.effort(b) || a.cross - b.cross || (a.fp < b.fp ? -1 : 1); });
+      by[l].forEach(function (id, i) { project.puzzles[id] = ds[i]; });
+    });
+  }
+  // Do the puzzles of every level stand in that order (give or take 2, for swapped ones)? Only then
+  // may the book say that they get harder.
+  function ordered(project) {
+    var top = {};
+    return printed(project).every(function (x) {
+      var l = x.data.level, e = X.effort(x.data), ok = top[l] == null || e >= top[l] - 2;
+      top[l] = Math.max(top[l] || 0, e);
+      return ok;
+    });
   }
 
   function largePrint(project) { return project.book.print === 'large'; }
@@ -187,7 +212,7 @@
   CX.plan = {
     COUNTS: COUNTS, MIN_COUNT: MIN_COUNT, MAX_COUNT: MAX_COUNT, WELCOME: WELCOME, CLOSING: CLOSING, BLURB: BLURB,
     levelOf: levelOf, stageOf: stageOf, spec: spec, specKey: specKey, seedOf: seedOf,
-    puzzles: puzzles, status: status, printed: printed, todo: todo, makeOne: makeOne, largePrint: largePrint, sizeText: sizeText, levelText: levelText,
+    puzzles: puzzles, status: status, printed: printed, todo: todo, makeOne: makeOne, arrange: arrange, ordered: ordered, largePrint: largePrint, sizeText: sizeText, levelText: levelText,
     startText: startText, titleIdeas: titleIdeas, subtitleIdea: subtitleIdea, bookTitle: bookTitle, bookSubtitle: bookSubtitle, bookCount: bookCount, countText: countText,
     newProject: newProject, normalize: normalize, validCount: validCount
   };

@@ -14,6 +14,7 @@ const [out, count, size, trim, print, per, level, start, design] = process.argv.
   if (design) p.cover.design = design;
   const t0 = Date.now();
   P.puzzles(p).forEach((x) => { if (!P.makeOne(p, x)) console.log('not made', x.no); });
+  P.arrange(p);
   const t1 = Date.now(), book = CX.layout.layoutBook(p, {}), t2 = Date.now(), G = book.G;
   console.log('made in', t1 - t0, 'ms; layout', t2 - t1, 'ms;', book.pages.length, 'pages;', book.per, 'a page; square', G.cell.toFixed(1), 'pt; list', G.f, 'pt', G.side ? 'beside' : 'under', G.sp.mode, '; options', book.options.map((o) => o.per + ':' + o.cell.toFixed(1) + '/' + o.f).join(' '), '; solutions', book.sol.per);
   CX.checklist.run(p, book).forEach((i) => console.log(i.ok ? ' ok ' : ' !! ', i.label + ':', i.detail));

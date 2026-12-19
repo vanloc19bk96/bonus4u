@@ -646,7 +646,10 @@
     EXAMPLE_LIST.forEach(function (g, k) {
       if (k && !wide) { lx = L.pg.x0; L.y += S.lead; }
       lx += L.pg.text(g[0], lx, L.y - S.lead * 0.26, S.b, 'sansBold') + S.b * 0.7;
-      lx += L.pg.text(g[1], lx, L.y - S.lead * 0.26, S.b, 'sans') + S.b * 1.6;
+      var ly = L.y - S.lead * 0.26, gw = L.pg.text(g[1], lx, ly, S.b, 'sans', { ink: k ? 1 : 0.6 });
+      // 472 is in the grid already, so it is crossed off, as on the puzzle pages
+      if (!k) L.pg.line(lx - S.b * 0.12, ly - F.sans.capHeight * S.b / 2, lx + gw + S.b * 0.12, ly - F.sans.capHeight * S.b / 2, 1);
+      lx += gw + S.b * 1.6;
     });
     L.y += S.lead * 0.3;
     EX.forEach(function (t, i) {
@@ -665,7 +668,7 @@
       'Stuck? Take a place with two or three possible numbers and look at the squares they would share. If no number in the list could cross there, that choice is out.'
     ]);
     var more = [];
-    if (refs.solutions) more.push('The solutions start on page ' + refs.solutions + '. Every puzzle has one answer only, and it can be found one sure step at a time: no guessing needed. ' + (pl.level === 'mixed' ? 'Within each level, the' : 'The') + ' puzzles get a little harder as you go.');
+    if (refs.solutions) more.push('The solutions start on page ' + refs.solutions + '. Every puzzle has one answer only, and it can be found one sure step at a time: no guessing needed.' + (P.ordered(p) ? (pl.level === 'mixed' ? ' Within each level, the' : ' The') + ' puzzles get a little harder as you go.' : ''));
     more.forEach(function (t) { L.y += S.b * 0.4; L.para(t, 'serif', S.b, S.lead); });
     if (pl.level === 'mixed') {
       L.label('Three levels');
@@ -710,12 +713,16 @@
       var per = cols * rows, b = by[per];
       if (!b || cell > b.cell) by[per] = { cols: cols, rows: rows, per: per, cell: Math.min(cell, 30), lab: lab, gx: gx, gy: gy };
     }
-    return Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return by[k]; });
+    var all = Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return by[k]; });
+    // a count that prints no bigger than a larger one is no choice at all (3 a page is as small as 6)
+    return all.filter(function (o, i) { return all.slice(i + 1).every(function (q) { return q.cell < o.cell - 0.05; }); });
   }
   function solutionGrid(L) {
     var opts = solutionOptions(L), want = +L.project.book.solPer || 0, best = opts[opts.length - 1];
     if (want) best = opts.filter(function (o) { return o.per <= want; }).pop() || opts[0];
-    return Object.assign({}, best, { options: opts.map(function (o) { return o.per; }), most: opts[opts.length - 1].per });
+    var digits = {};
+    opts.forEach(function (o) { digits[o.per] = Math.round(Math.max(KDP.MIN_FONT_PT, o.cell * NUM) * 10) / 10; });
+    return Object.assign({}, best, { digits: digits, options: opts.map(function (o) { return o.per; }), most: opts[opts.length - 1].per });
   }
 
   function solutions(L, list) {
