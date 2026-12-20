@@ -527,7 +527,7 @@
     para('Words read from left to right, or from top to bottom.', { bullet: true });
     para('Every word in the list is used exactly once, and every row or column of two or more squares holds one word.', { bullet: true });
     para('Where two words cross, they share the same letter.', { bullet: true });
-    para('To get you started, one word (on easier puzzles, two) is already in the grid. It is crossed off in the list.', { bullet: true });
+    para('To get you started, one or more words are already in the grid. They are crossed off in the list.', { bullet: true });
     heading('Tips');
     para('The words are grouped by length. Count the squares of a space to know which group its word comes from.', { bullet: true });
     para('Begin with the letters of the starter word, then look for a length group with only one or two words.', { bullet: true });

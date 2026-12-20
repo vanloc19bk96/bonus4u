@@ -1,10 +1,12 @@
 /*
- * app.js: form state, the words dialog (prompt builder + paste box), generation (Blob Web
- * Workers with a main-thread fallback), preview navigation, live KDP summary and PDF download.
+ * app.js: the four steps (book, puzzles and pages, words, make and download), generation
+ * (Blob Web Workers with a main-thread fallback), the KDP checklist, the PDF download and the
+ * project file. The steps are plain markup in index.html; this file keeps them in step with
+ * the state, so typing never loses focus.
  */
 (function () {
   'use strict';
-  var WF = window.WF, KDP = WF.KDP, Layout = WF.Layout, engine = WF.engine, Words = WF.Words;
+  var WF = window.WF, KDP = WF.KDP, Layout = WF.Layout, engine = WF.engine, Words = WF.Words, UI = WF.UI, h = UI.h, plural = UI.plural;
 
   var MIN_WORDS = 8;             // a list needs at least this many usable words to become a puzzle
   var DEFAULTS = {
@@ -18,15 +20,17 @@
     noRepeats: true, stripAccents: true, minLen: 3
   };
   var WIZARD_DEFAULTS = { topic: '', audience: 'adults', language: 'English', count: 50, wordsPer: 40, themes: '' };
+  var AUDIENCES = ['adults', 'seniors', 'teens', 'kids', 'all'];
+  var COUNTS = [25, 50, 100, 150, 200];
 
   var $ = function (id) { return document.getElementById(id); };
   var form = $('settings');
 
   var state = {
     settings: null,
-    ui: { zoom: 'fit', view: 'single', guides: false },
+    wizard: null,           // the plan of step 1: what the prompts ask for
+    otherCount: false,      // the "Other" card is chosen
     wordsText: '',
-    wizard: null,
     prepared: null,         // Words.prepare() result for the current text + options
     puzzles: null,          // generated puzzles
     example: null,          // how-to example puzzle
@@ -34,8 +38,9 @@
     genWarnings: [],
     seedUsed: null,
     book: null,
-    page: 0,
-    busy: null              // { kind: 'generate' | 'export', cancel: fn }
+    open: 1,                // the open step, 0 for none
+    seen: {},               // steps the user has been through
+    busy: null              // { kind: 'generate' | 'export', cancel: fn, text: progress }
   };
 
   function sanitize(s, defaults) {
@@ -59,53 +64,61 @@
     var out = sanitize(w, WIZARD_DEFAULTS);
     if (!(out.count >= 1 && out.count <= 500)) out.count = WIZARD_DEFAULTS.count;
     if (!(out.wordsPer >= 15 && out.wordsPer <= 80)) out.wordsPer = WIZARD_DEFAULTS.wordsPer;
+    if (AUDIENCES.indexOf(out.audience) < 0) out.audience = WIZARD_DEFAULTS.audience;
     return out;
   }
 
   // ------------------------------------------------------------------ form <-> settings
   function buildTrimSelect() {
-    var sel = $('trim');
     [['Popular for puzzle books', true], ['Other KDP sizes', false]].forEach(function (g) {
-      var og = document.createElement('optgroup');
-      og.label = g[0];
-      KDP.TRIMS.filter(function (t) { return !!t.recommended === g[1]; }).forEach(function (t) {
-        var o = document.createElement('option');
-        o.value = t.key; o.textContent = t.label;
-        og.appendChild(o);
-      });
-      sel.appendChild(og);
+      $('trim').appendChild(h('optgroup', { label: g[0] }, KDP.TRIMS.filter(function (t) { return !!t.recommended === g[1]; }).map(function (t) {
+        return h('option', { value: t.key }, t.label);
+      })));
     });
   }
 
   function setRadio(name, value) {
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="' + name + '"]'), function (i) { i.checked = String(i.value) === String(value); });
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="' + name + '"]'), function (i) { i.checked = i.value === String(value); });
   }
   function getRadio(name, fallback) {
     var el = form.querySelector('input[name="' + name + '"]:checked');
     return el ? el.value : fallback;
   }
 
+  var SELECTS = ['trim', 'marginPreset', 'gridSize'];
   var TEXT_FIELDS = ['bookTitle', 'subtitle', 'copyrightHolder', 'copyrightNotes', 'titlePrefix'];
-  var CHECKS = ['bleed', 'largePrint', 'includeSolutions', 'titlePage', 'copyrightPage', 'howToPlay', 'contentsPage', 'pageNumbers'];
+  var CHECKS = ['bleed', 'largePrint', 'includeSolutions', 'titlePage', 'copyrightPage', 'howToPlay', 'contentsPage', 'pageNumbers', 'noRepeats', 'stripAccents'];
 
-  function writeForm(s) {
-    $('trim').value = s.trim;
-    $('marginPreset').value = s.marginPreset;
-    $('difficulty').value = s.difficulty;
-    $('gridSize').value = s.gridSize;
+  function writeForm() {
+    var s = state.settings, w = state.wizard;
+    SELECTS.forEach(function (k) { $(k).value = s[k]; });
+    setRadio('difficulty', s.difficulty);
     setRadio('gridStyle', s.gridStyle);
-    setRadio('solutionsPerPage', s.solutionsPerPage);
     CHECKS.forEach(function (k) { $(k).checked = s[k]; });
     TEXT_FIELDS.forEach(function (k) { $(k).value = s[k]; });
+    $('minLen').value = s.minLen;
     $('copyrightYear').value = s.copyrightYear;
     $('seed').value = s.seed;
+    state.otherCount = COUNTS.indexOf(w.count) < 0;
+    setRadio('audience', w.audience);
+    setRadio('count', state.otherCount ? 'other' : w.count);
+    $('wz-count').value = w.count;
+    $('wz-topic').value = w.topic;
+    $('wz-themes').value = w.themes;
+    $('wz-language').value = w.language;
+    $('wz-wordsPer').value = w.wordsPer;
+    $('words-input').value = state.wordsText;
+    $('paste-input').value = '';
+    $('add-result').innerHTML = '';
+    readWizard();
+    readForm();
   }
 
   function fieldError(id, msg) {
-    var input = $(id), err = $(id + '-error');
-    if (err) err.textContent = msg || '';
-    if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    $(id + '-error').textContent = msg || '';
+    if (msg) $(id).setAttribute('aria-invalid', 'true'); else $(id).removeAttribute('aria-invalid');
   }
+  function invalidField() { return form.querySelector('[aria-invalid="true"]'); }
 
   // Characters the embedded font can't draw (line breaks are fine, they split lines).
   function unprintable(str, bold) {
@@ -121,33 +134,48 @@
     var bad = unprintable($(id).value, bold);
     fieldError(id, bad ? 'These characters can’t be printed: ' + bad + '. Use letters, numbers and basic punctuation.' : '');
     if (!bad) state.settings[id] = $(id).value.trim();
-    return !bad;
+  }
+
+  function wholeNumber(id, min, max, msg) {
+    var raw = $(id).value.trim(), n = Number(raw), ok = raw !== '' && n === Math.floor(n) && n >= min && n <= max;
+    fieldError(id, ok ? '' : msg);
+    return ok ? n : null;
   }
 
   function readForm() {
-    var s = state.settings, ok = true;
-    s.trim = $('trim').value;
-    s.marginPreset = $('marginPreset').value;
-    s.difficulty = $('difficulty').value;
-    s.gridSize = $('gridSize').value;
+    var s = state.settings;
+    SELECTS.forEach(function (k) { s[k] = $(k).value; });
+    s.difficulty = getRadio('difficulty', s.difficulty);
     s.gridStyle = getRadio('gridStyle', s.gridStyle);
-    s.solutionsPerPage = Number(getRadio('solutionsPerPage', s.solutionsPerPage));
+    s.minLen = Number($('minLen').value);
     CHECKS.forEach(function (k) { s[k] = $(k).checked; });
     s.seed = $('seed').value.trim();
-    ok = readText('titlePrefix', false) && ok;
-    ok = readText('bookTitle', true) && ok;
-    ok = readText('subtitle', false) && ok;
-    ok = readText('copyrightHolder', false) && ok;
-    ok = readText('copyrightNotes', false) && ok;
-    var yRaw = $('copyrightYear').value.trim(), y = Number(yRaw);
-    if (yRaw === '' || y !== Math.floor(y) || y < 1900 || y > 2100) {
-      fieldError('copyrightYear', 'Enter a year such as ' + DEFAULTS.copyrightYear + '.');
-      ok = false;
+    TEXT_FIELDS.forEach(function (k) { readText(k, k === 'bookTitle'); });
+    var y = wholeNumber('copyrightYear', 1900, 2100, 'Enter a year such as ' + DEFAULTS.copyrightYear + '.');
+    if (y !== null) s.copyrightYear = y;
+    // a field that is not on the page can't hold the book up
+    if (!s.titlePage) fieldError('subtitle', '');
+    if (!s.copyrightPage) { fieldError('copyrightYear', ''); fieldError('copyrightNotes', ''); }
+    if (!s.titlePage && !s.copyrightPage) fieldError('copyrightHolder', '');
+  }
+
+  function readWizard() {
+    var w = state.wizard, pick = getRadio('count', 'other');
+    w.audience = getRadio('audience', w.audience);
+    w.topic = $('wz-topic').value;
+    w.themes = $('wz-themes').value;
+    w.language = $('wz-language').value;
+    state.otherCount = pick === 'other';
+    if (state.otherCount) {
+      var c = wholeNumber('wz-count', 1, 500, 'Enter a number from 1 to 500.');
+      if (c !== null) w.count = c;
     } else {
-      fieldError('copyrightYear', '');
-      s.copyrightYear = y;
+      w.count = Number(pick);
+      $('wz-count').value = w.count;
+      fieldError('wz-count', '');
     }
-    return ok;
+    var wp = wholeNumber('wz-wordsPer', 15, 80, 'Enter a number from 15 to 80.');
+    if (wp !== null) w.wordsPer = wp;
   }
 
   // ------------------------------------------------------------------ words
@@ -163,34 +191,11 @@
     };
   }
 
-  function prepareWords(text, s) {
-    var parsed = Words.parse(text);
-    var prep = Words.prepare(parsed.puzzles, wordOptions(s));
-    prep.errors = parsed.errors;
-    prep.lists = parsed.puzzles.length;
-    return prep;
-  }
-
-  function refreshPrepared() { state.prepared = prepareWords(state.wordsText, state.settings); }
-
-  function nf(n) { return Number(n).toLocaleString('en-US'); }
-
-  function updateWordsCard() {
-    var p = state.prepared, card = $('words-card'), n = p ? p.puzzles.length : 0;
-    card.classList.toggle('ready', n > 0);
-    card.classList.toggle('problem', !n && !!state.wordsText.trim());
-    if (n) {
-      $('words-status').textContent = n + ' puzzle' + (n === 1 ? '' : 's') + ' · ' + nf(p.wordCount) + ' words';
-      var titles = p.puzzles.filter(function (q) { return q.title; }).map(function (q) { return q.title; });
-      $('words-detail').textContent = titles.length ? titles.slice(0, 4).join(', ') + (titles.length > 4 ? ', …' : '') : 'One word list, split into puzzles.';
-      $('open-words').textContent = 'Edit words';
-      $('open-words').classList.remove('btn-primary');
-    } else {
-      $('words-status').textContent = state.wordsText.trim() ? 'No usable word lists yet.' : 'No words yet.';
-      $('words-detail').textContent = 'Your puzzles are built from your own word lists. Ask ChatGPT for them (free) or type your own.';
-      $('open-words').textContent = 'Add words';
-      $('open-words').classList.add('btn-primary');
-    }
+  function refreshPrepared() {
+    var parsed = Words.parse(state.wordsText);
+    state.prepared = Words.prepare(parsed.puzzles, wordOptions(state.settings));
+    state.prepared.errors = parsed.errors;
+    state.prepared.lists = parsed.puzzles.length;
   }
 
   // ------------------------------------------------------------------ derived state
@@ -210,180 +215,376 @@
 
   // Everything that changes the puzzles themselves (not just how pages look).
   function genKey() {
-    var s = state.settings, prep = state.prepared;
+    var s = state.settings;
     var grids = difficultiesUsed(s).map(function (d) { return JSON.stringify(Layout.gridFor(s, d)); }).join(';');
-    return engine.hashString(JSON.stringify(prep ? prep.puzzles : []) + '|' + s.difficulty + '|' + s.seed + '|' + grids);
+    return engine.hashString(JSON.stringify(state.prepared.puzzles) + '|' + s.difficulty + '|' + s.seed + '|' + grids);
   }
 
-  function isStale() { return !!state.puzzles && state.generatedKey !== genKey(); }
+  function hasPuzzles() { return !!state.puzzles && state.puzzles.length > 0; }
+  function isStale() { return hasPuzzles() && state.generatedKey !== genKey(); }
 
-  function rebuildBook() {
-    state.book = state.puzzles && state.puzzles.length ? Layout.build(state.settings, state.puzzles, state.settings.howToPlay ? state.example : null) : null;
-    if (state.book && state.page >= state.book.pageCount) state.page = state.book.pageCount - 1;
-  }
-
-  // Page plan for the summary before anything is generated (placeholder grids at full size).
+  // Page plan before the puzzles are made: the lists so far, or else the number planned in
+  // step 1, with placeholder grids at full size.
   function previewPlan() {
-    var s = state.settings, items = state.prepared ? state.prepared.puzzles : [], n = maxGrid(s);
+    var s = state.settings, items = state.prepared.puzzles, n = maxGrid(s);
+    if (!items.length) for (items = []; items.length < state.wizard.count;) items.push({ title: 'Theme' });
     return Layout.plan(s, items, { rows: n, cols: n });
   }
 
   function refresh() {
-    rebuildBook();
-    var fresh = state.book && !isStale();
-    var plan = fresh ? state.book.plan : previewPlan();
-    updateHelp(plan);
-    updateWordsCard();
-    updateSummary(plan, fresh ? state.book : null);
-    updateActions();
+    state.book = hasPuzzles() ? Layout.build(state.settings, state.puzzles, state.settings.howToPlay ? state.example : null) : null;
+    var fresh = state.book && !isStale(), plan = fresh ? state.book.plan : previewPlan();
+    updateFields(plan);
+    renderPrompts();
+    renderLists();
+    renderMake(checklist(plan, fresh ? state.book : null));
     renderPreview();
   }
+  var refreshSoon = UI.debounce(refresh, 200);
 
-  function updateHelp(plan) {
-    var s = state.settings;
-    function size(d) { var n = Layout.gridFor(s, d).n; return n + ' x ' + n; }
-    var help = {
-      easy: 'Grids up to ' + size('easy') + ', two starter words. Relaxing.',
-      medium: 'Grids up to ' + size('medium') + ', one starter word.',
-      hard: 'Grids up to ' + size('hard') + ' with more words, one starter word.',
-      mixed: 'Gets harder as the book goes: Easy (' + size('easy') + '), Medium (' + size('medium') + '), Hard (' + size('hard') + ').'
-    };
-    $('difficulty-help').textContent = help[s.difficulty];
-    var capped = difficultiesUsed(s).some(function (d) { return Layout.gridFor(s, d).capped; });
-    var gh = $('gridSize-help');
-    gh.classList.toggle('warn', capped && s.gridSize !== 'auto');
-    gh.textContent = s.gridSize === 'auto'
-      ? 'Now: ' + difficultiesUsed(s).map(size).join(', ') + '. Smaller trims get smaller grids.'
-      : capped ? 'Too big for this trim' + (s.largePrint ? ' in large print' : '') + ': using ' + size(difficultiesUsed(s)[0]) + ' so the squares stay easy to write in.'
-        : 'Same size for every difficulty.';
-    $('gridStyle-help').textContent = s.gridStyle === 'open'
-      ? 'Only the letter squares are printed. Clean, classic look.'
-      : 'Unused squares are shaded dark, like a crossword. Uses more ink.';
-
-    // Solutions per page: options whose letters would drop under 7 pt are disabled.
-    var avail = plan.availability.solutionsPerPage;
-    Array.prototype.forEach.call(form.querySelectorAll('input[name="solutionsPerPage"]'), function (input) {
-      var a = avail[input.value];
-      input.disabled = !a.ok;
-      input.parentNode.title = a.ok ? '' : a.reason;
-      input.checked = Number(input.value) === plan.solutionsPerPage;
-    });
-    var sh = $('solutionsPerPage-help');
-    sh.classList.toggle('warn', plan.solutionsPerPage !== s.solutionsPerPage);
-    sh.textContent = plan.solutionsPerPage !== s.solutionsPerPage
-      ? s.solutionsPerPage + ' per page would make the letters too small (' + avail[s.solutionsPerPage].reason + '). Using ' + plan.solutionsPerPage + '.'
-      : 'Starter-word letters print in bold.';
-    $('solutionsPerPage-field').disabled = !s.includeSolutions;
-    $('title-fields').hidden = !(s.titlePage || s.copyrightPage);
-    $('subtitle-field').hidden = !s.titlePage;
-    document.querySelector('.copyright-only').hidden = !s.copyrightPage;
-    var ch = $('contentsPage-help');
-    var titled = state.prepared && state.prepared.puzzles.some(function (p) { return p.title; });
-    ch.textContent = titled || !state.prepared || !state.prepared.puzzles.length ? 'Lists every theme with its page number.' : 'Needs word lists with theme titles.';
-    ch.classList.toggle('warn', !!(state.prepared && state.prepared.puzzles.length && !titled && s.contentsPage));
+  // ------------------------------------------------------------------ steps
+  function openStep(n, focus) {
+    if (state.open && state.open !== n) state.seen[state.open] = true;
+    state.open = n;
+    for (var i = 1; i <= 4; i++) {
+      var li = $('step' + i), on = i === n;
+      li.classList.toggle('open', on);
+      li.querySelector('.step-head').setAttribute('aria-expanded', String(on));
+      $('step' + i + '-body').hidden = !on;
+    }
+    renderHeads();
+    if (!n) return;
+    var head = $('step' + n).querySelector('.step-head');
+    if (focus) head.focus({ preventScroll: true });
+    $('step' + n).scrollIntoView({ block: 'start' });
   }
 
+  // Opens whatever hides a field, then puts the cursor in it.
+  function showField(el) {
+    var step = el.closest('.step'), box = el.closest('details');
+    if (box) box.open = true;
+    openStep(Number(step.id.slice(4)));
+    el.focus();
+  }
+
+  // ok: true = done, false = needs fixing, null = still to do
+  var lastChecks = [];
+  function chipFor(n) {
+    var w = state.wizard, s = state.settings, p = state.prepared, bad = invalidField();
+    if (bad && bad.closest('#step' + n)) return { t: '1 to fix', ok: false };
+    if (n === 1) return { t: plural(w.count, 'puzzle'), ok: state.seen[1] ? true : null };
+    if (n === 2) return { t: KDP.trimByKey(s.trim).label.replace(/ \(.*/, '') + (s.largePrint ? ' · Large print' : ''), ok: state.seen[2] ? true : null };
+    if (n === 3) {
+      var got = p.puzzles.length;
+      if (!got) return { t: 'To add', ok: null };
+      return got >= w.count ? { t: plural(got, 'list'), ok: true } : { t: got + ' of ' + w.count + ' lists', ok: null };
+    }
+    if (state.busy) return { t: state.busy.kind === 'export' ? 'Saving…' : 'Making…', ok: null };
+    if (!hasPuzzles()) return { t: 'To make', ok: null };
+    if (isStale()) return { t: 'Make again', ok: null };
+    var fix = lastChecks.filter(function (c) { return c.state === 'bad'; }).length;
+    return fix ? { t: fix + ' to fix', ok: false } : { t: 'Ready', ok: true };
+  }
+  function renderHeads() {
+    for (var i = 1; i <= 4; i++) {
+      var li = $('step' + i), c = chipFor(i), chip = li.querySelector('.step-head .chip');
+      chip.textContent = c.t;
+      chip.className = 'chip ' + (c.ok === true ? 'done' : c.ok === false ? 'fix' : 'todo');
+      li.classList.toggle('state-done', c.ok === true);
+      li.classList.toggle('state-fix', c.ok === false);
+    }
+  }
+
+  // ------------------------------------------------------------------ steps 1 and 2: texts that follow the choices
   function inches(v) { return (Math.round(v * 1000) / 1000) + ' in'; }
 
-  function updateSummary(plan, book) {
-    var pages = plan.pageCount, m = plan.margins, n = state.prepared ? state.prepared.puzzles.length : 0;
-    var count = book ? book.puzzleCount : n;
-    $('sum-puzzles').textContent = count || '-';
-    $('sum-pages').textContent = count ? pages : '-';
-    $('sum-inside').textContent = inches(m.inside);
+  function updateFields(plan) {
+    var s = state.settings, w = state.wizard, used = difficultiesUsed(s);
+    function size(d) { var n = Layout.gridFor(s, d).n; return n + ' × ' + n; }
+    $('wz-count-field').hidden = !state.otherCount;
+    $('wz-themes-count').textContent = Words.parseThemes(w.themes).length + ' of ' + w.count;
+    $('subtitle-field').hidden = !s.titlePage;
+    $('author-field').hidden = !(s.titlePage || s.copyrightPage);
+    $('copyright-fields').hidden = !s.copyrightPage;
 
-    var checks = [];
-    if (!count) {
-      checks.push({ ok: false, label: 'Words added', detail: 'Add your word lists first.', fix: 'Click "Add words" to add your word lists.' });
-    } else {
-      var maxP = plan.maxPages;
-      var more = 0;
-      while (Layout.countPages(state.settings, count + more, plan.solutionsPerPage, plan.contentsPages) < KDP.MIN_PAGES) more++;
-      var pageFix = pages < KDP.MIN_PAGES
-        ? 'Only ' + pages + ' pages. KDP needs at least 24: add ' + more + ' more word list' + (more === 1 ? '' : 's') + '.'
-        : pages > maxP
-          ? pages + ' pages. KDP allows at most ' + maxP + ' at this trim size: use fewer word lists or more solutions per page. Download is blocked until then.'
-          : '';
-      checks.push({ ok: !pageFix, label: '24–' + maxP + ' pages', detail: 'Page count ' + pages + ' (24 to ' + maxP + ' allowed). Gutter set for ' + m.row.min + ' to ' + m.row.max + ' pages.', fix: pageFix });
-    }
-    if (book) {
-      var sample = [], seen = {};
-      book.pages.forEach(function (pg, i) {
-        seen[pg.kind] = (seen[pg.kind] || 0) + 1;
-        if (seen[pg.kind] <= 2) sample.push(i);
-      });
-      var v = Layout.validate(book, sample), st = book.stats;
-      var minFont = Math.min(v.minFont, st.minListPt, book.plan.solutionLetterPt || Infinity);
-      checks.push({ ok: minFont >= KDP.MIN_FONT_PT, label: 'Text ≥ 7 pt', detail: 'Smallest text ' + minFont.toFixed(1) + ' pt.' + (book.plan.solutionLetterPt ? ' Solution letters ' + book.plan.solutionLetterPt.toFixed(1) + ' pt.' : ''), fix: 'Some text is under 7 pt. Use fewer solutions per page or a bigger trim.' });
-      checks.push({ ok: v.minLine >= KDP.MIN_LINE_PT, label: 'Lines ≥ 0.75 pt', detail: 'Thinnest line ' + v.minLine + ' pt.', fix: 'A line is thinner than 0.75 pt.' });
-      checks.push({ ok: !v.outside.length && !st.overflow.length, label: 'Inside margins', detail: 'Everything prints inside the live area.', fix: st.overflow.length ? 'Puzzle ' + st.overflow[0] + ' has too many words for the page. Use a bigger trim or turn off Large print.' : 'Something prints outside the margins. Try Comfortable margins.' });
-      checks.push({ ok: st.minCell >= Layout.MIN_CELL - 1e-6, label: 'Room to write', detail: 'Smallest square ' + inches(st.minCell) + ' (0.25 in or more is comfortable).', fix: 'Some squares are only ' + inches(st.minCell) + ' wide: hard to write in. Pick a smaller "Largest grid" in Advanced or a bigger trim.' });
-      checks.push({ ok: true, label: 'One solution each', detail: 'Every puzzle was checked by a solver: exactly one way to fill the grid.' });
-    }
-    checks.push({ ok: !!(WF.FONT_FILES && WF.FONT_FILES.regular), label: 'Fonts embedded', detail: 'Lato is embedded in the PDF (SIL Open Font License).', fix: 'The font file did not load (js/fonts.js).' });
+    $('level-easy').textContent = 'Grids up to ' + size('easy') + ', two or more starter words.';
+    $('level-medium').textContent = 'Grids up to ' + size('medium') + ', one or more starter words.';
+    $('level-hard').textContent = 'Grids up to ' + size('hard') + ' with more words, one or more starter words.';
 
-    var ul = $('checks'), problems = $('check-problems');
-    ul.innerHTML = '';
-    problems.innerHTML = '';
-    checks.forEach(function (c) {
-      var li = document.createElement('li');
-      li.className = c.ok ? 'ok' : 'bad';
-      li.title = c.detail;
-      li.textContent = c.label;
-      var sr = document.createElement('span');
-      sr.className = 'visually-hidden';
-      sr.textContent = (c.ok ? ': passed. ' : ': problem. ') + c.detail;
-      li.appendChild(sr);
-      ul.appendChild(li);
-      if (!c.ok && c.fix) {
-        var p = document.createElement('li');
-        p.textContent = c.fix;
-        problems.appendChild(p);
-      }
+    var capped = used.some(function (d) { return Layout.gridFor(s, d).capped; }), gh = $('gridSize-help');
+    gh.classList.toggle('warn', capped && s.gridSize !== 'auto');
+    gh.textContent = s.gridSize === 'auto'
+      ? 'Now: ' + used.map(size).join(', ') + '. Smaller pages get smaller grids.'
+      : capped ? 'Too big for this page size' + (s.largePrint ? ' in large print' : '') + ': using ' + size(used[0]) + ' so the squares stay easy to write in.'
+        : 'Same size for every level.';
+
+    var items = state.prepared.puzzles, titled = !items.length || items.some(function (p) { return p.title; }), ch = $('contentsPage-help');
+    ch.textContent = titled ? 'Every theme with its page number' : 'Needs word lists with theme titles.';
+    ch.classList.toggle('warn', !titled && s.contentsPage);
+
+    // Solutions a page: options whose letters would drop under 7 pt can't be picked.
+    var avail = plan.availability.solutionsPerPage, sel = $('solutionsPerPage'), sh = $('solutionsPerPage-help');
+    $('solutionsPerPage-field').hidden = !s.includeSolutions;
+    Array.prototype.forEach.call(sel.options, function (o) {
+      o.disabled = !avail[o.value].ok;
+      o.textContent = o.value + ' a page' + (avail[o.value].ok ? ' · letters ' + avail[o.value].pt.toFixed(1) + ' pt' : ' (letters too small)');
+    });
+    sel.value = plan.solutionsPerPage;
+    var fallback = plan.solutionsPerPage !== s.solutionsPerPage;
+    sh.classList.toggle('warn', fallback);
+    sh.textContent = fallback
+      ? s.solutionsPerPage + ' a page would print the letters under KDP’s 7 pt minimum, so the book uses ' + plan.solutionsPerPage + '.'
+      : 'Fewer a page prints the solutions bigger and adds pages.';
+
+    var n = items.length || w.count, few = plan.pageCount < KDP.MIN_PAGES, many = plan.pageCount > plan.maxPages;
+    $('estimate').textContent = 'With ' + plural(n, 'puzzle') + ' the book has ' + plan.pageCount + ' pages and an inside margin of ' + inches(plan.margins.inside) + '.' +
+      (few ? ' KDP needs at least ' + KDP.MIN_PAGES + ' pages: add puzzles.' : many ? ' KDP allows at most ' + plan.maxPages + ' pages at this size: use fewer puzzles or more solutions a page.' : '');
+    $('kdp-trim').textContent = 'Trim size: ' + KDP.trimByKey(s.trim).label + '. Bleed: ' + (s.bleed ? 'Bleed (PDF only).' : 'No bleed.');
+    $('seed-used').hidden = !state.seedUsed;
+    if (state.seedUsed) $('seed-used').textContent = 'These puzzles were made with seed ' + state.seedUsed + '. Type it above to get the same grids again.';
+    renderHeads();
+  }
+
+  // ------------------------------------------------------------------ step 3: prompts
+  var prompts = { key: '', list: [], sel: 0, copied: {} };   // copied: prompt index -> the plan it was copied from
+
+  function currentPrompts() {
+    var w = state.wizard, s = state.settings;
+    var opts = {
+      themes: Words.parseThemes(w.themes), count: w.count, wordsPer: w.wordsPer, minLen: Math.max(3, s.minLen), maxLen: Math.min(12, maxGrid(s)),
+      audience: w.audience, language: w.language, topic: w.topic, difficulty: s.difficulty === 'mixed' ? 'medium' : s.difficulty
+    };
+    // Each prompt carries a random code, so it is written again only when the plan changes.
+    var key = JSON.stringify(opts);
+    if (key !== prompts.key) { prompts.key = key; prompts.list = Words.buildPrompts(opts); prompts.sel = Math.max(0, nextPrompt()); }
+    return prompts.list;
+  }
+  function nextPrompt() {
+    for (var i = 0; i < prompts.list.length; i++) if (prompts.list[i].to > state.prepared.lists) return i;
+    return -1;
+  }
+
+  function renderPrompts() {
+    var list = currentPrompts(), have = state.prepared.lists, done = list.filter(function (p) { return p.to <= have; }).length;
+    $('prompts-chip').textContent = done + ' of ' + list.length + ' done';
+    $('prompts-chip').className = 'chip ' + (done === list.length ? 'done' : 'todo');
+    var dots = $('prompt-dots'), hadFocus = dots.contains(document.activeElement);
+    dots.hidden = list.length < 2;
+    dots.innerHTML = '';
+    list.forEach(function (p, i) {
+      var ok = p.to <= have;
+      var b = h('button', {
+        type: 'button', class: 'pn-dot' + (ok ? ' done' : '') + (i === prompts.sel ? ' sel' : ''), title: p.label + (ok ? ' (done)' : ''),
+        'aria-label': p.label + (ok ? ', done' : ''), 'aria-pressed': String(i === prompts.sel), onclick: function () { prompts.sel = i; renderPrompts(); }
+      }, ok ? '✓' : String(i + 1));
+      dots.appendChild(b);
+      if (hadFocus && i === prompts.sel) b.focus({ preventScroll: true });
+    });
+
+    var cur = list[prompts.sel], finished = cur.to <= have, themes = Words.parseThemes(state.wizard.themes);
+    var mine = themes.slice(cur.from - 1, cur.to);
+    $('prompt-title').textContent = cur.label;
+    $('prompt-done').hidden = !finished;
+    $('prompt-note').textContent = mine.length
+      ? 'Themes: ' + mine.slice(0, 4).join(', ') + (mine.length > 4 ? ' and ' + (mine.length - 4) + ' more' : '') + (mine.length < cur.to - cur.from + 1 ? '. The AI picks the other ' + (cur.to - cur.from + 1 - mine.length) + '.' : '.')
+      : 'The AI picks the themes. To choose them yourself, fill in Themes in step 1.';
+    $('prompt-changed').hidden = finished || !prompts.copied[prompts.sel] || prompts.copied[prompts.sel] === prompts.key;
+    if ($('prompt-preview').value !== cur.text) $('prompt-preview').value = cur.text;
+
+    var s = state.settings, levels = difficultiesUsed(s);
+    var fit = Math.round(levels.reduce(function (a, d) { return a + Layout.gridFor(s, d).target; }, 0) / levels.length);
+    $('wz-wordsPer-help').textContent = 'About ' + fit + ' words fit in each grid. Asking for more gives the app more choice, so the grids come out fuller.';
+  }
+
+  function copyPrompt() {
+    var i = prompts.sel, key = prompts.key;
+    UI.copyText(prompts.list[i].text, $('copy-prompt')).then(function (ok) {
+      if (!ok) { $('prompt-peek').open = true; $('prompt-preview').select(); return; }
+      prompts.copied[i] = key;
+      $('prompt-changed').hidden = true;
+      if (i > 0) UI.toast('Paste it in the same chat as prompt ' + i + ', so no theme or word repeats.');
     });
   }
 
-  function updateActions() {
-    var busy = !!state.busy, stale = isStale();
-    $('stale-notice').hidden = !stale || busy;
-    $('generate').disabled = busy;
-    $('generate').textContent = state.busy && state.busy.kind === 'generate' ? 'Generating…' : state.puzzles ? 'Generate again' : 'Generate';
-    var tooMany = !!state.book && state.book.pageCount > state.book.plan.maxPages;
-    $('download').disabled = busy || !state.book || stale || tooMany;
-    $('download').title = !state.book ? 'Generate the puzzles first'
-      : stale ? 'Click Generate to apply the new settings first'
-      : tooMany ? 'Too many pages for KDP at this trim size' : '';
-    if (state.seedUsed) {
-      var el = $('seed-used');
-      el.hidden = false;
-      el.textContent = 'Last book used seed ' + state.seedUsed + '. Type it above to rebuild the same layouts.';
-    }
-    var gw = $('gen-warnings');
-    gw.hidden = !state.genWarnings.length || stale;
-    if (state.genWarnings.length) {
-      gw.textContent = state.genWarnings.length === 1 ? state.genWarnings[0] : state.genWarnings.length + ' lists were skipped (hover for details)';
-      gw.title = state.genWarnings.join('\n');
-    }
+  function message(kind, text, notes) {
+    return h('div', { class: 'msg ' + kind }, [text, notes && notes.length ? h('ul', null, notes.map(function (n) { return h('li', null, n); })) : null]);
   }
 
-  // ------------------------------------------------------------------ progress UI
+  // Puts the pasted reply under the word lists. Returns false when it held no lists.
+  function addReply() {
+    var box = $('paste-input'), text = box.value.replace(/```[a-zA-Z]*/g, '').trim(), out = $('add-result');
+    function fail(msg, notes) { out.innerHTML = ''; out.appendChild(message('err', msg, notes)); box.focus(); out.scrollIntoView({ block: 'nearest' }); return false; }
+    if (!text) return fail('The box is empty. Paste the reply into it first.');
+    if (/^You are helping me write a Word Fill-In/.test(text)) return fail('This is the prompt, not the reply.', ['Paste the prompt in the AI chat, then copy what it answers.']);
+    var parsed = Words.parse(text), n = parsed.puzzles.length;
+    if (!n) return fail('There are no word lists in this reply.', ['Copy the whole reply, with the theme titles.']);
+    var before = state.wordsText.replace(/\s+$/, ''), skipped = state.prepared.report.dropped.length;
+    box.value = '';
+    setWords(before ? before + '\n\n' + text : text);
+    prompts.sel = Math.max(0, nextPrompt());
+    renderPrompts();
+
+    var notes = parsed.errors.slice(), next = nextPrompt(), weak = state.prepared.report.dropped.length - skipped;
+    if (weak > 0) notes.push(plural(weak, 'list') + ' came with fewer than ' + MIN_WORDS + ' usable words: see Your word lists below.');
+    var missing = next < 0 ? 0 : prompts.list[next].to - state.prepared.lists, part = next >= 0 && state.prepared.lists >= prompts.list[next].from;
+    notes.push(next < 0 ? 'Every prompt is done. Go on to step 4 to make the puzzles.'
+      : part ? 'Prompt ' + (next + 1) + ' still misses ' + plural(missing, 'list') + '. Type “continue” in the same chat, then add that part too.'
+        : 'Next: copy prompt ' + (next + 1) + ' into the same chat.');
+    out.innerHTML = '';
+    out.appendChild(message('ok', 'Added ' + plural(n, 'word list') + '.', notes));
+    out.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+
+  // ------------------------------------------------------------------ step 3: the word lists
+  function setWords(text, typed) {
+    state.wordsText = text;
+    if (!typed) $('words-input').value = text;
+    refreshPrepared();
+    if (typed) refreshSoon(); else refresh();
+  }
+
+  function renderLists() {
+    var p = state.prepared, r = p.report, n = p.puzzles.length, ul = $('word-lists'), notes = $('words-notes');
+    $('lists-summary').textContent = n ? plural(n, 'puzzle') + ' · ' + plural(p.wordCount, 'word') + ' ready.'
+      : state.wordsText.trim() ? 'No usable word list yet.' : 'Nothing yet. The lists you add show up here, one for each puzzle.';
+    ul.innerHTML = '';
+    p.puzzles.forEach(function (q, i) {
+      ul.appendChild(h('li', null, [h('span', { class: 'no' }, i + 1), h('span', { class: 'ct', title: q.title || null }, q.title || 'No title'), h('span', { class: 'n' }, plural(q.words.length, 'word'))]));
+    });
+    r.dropped.forEach(function (d) {
+      ul.appendChild(h('li', { class: 'weak' }, [h('span', { class: 'no' }, '–'), h('span', { class: 'ct', title: d.title }, d.title), h('span', { class: 'n' }, 'only ' + plural(d.count, 'word'))]));
+    });
+
+    notes.innerHTML = '';
+    var warn = p.errors.slice();
+    if (r.dropped.length) warn.push(plural(r.dropped.length, 'list has', 'lists have') + ' fewer than ' + MIN_WORDS + ' usable words and will be left out. Add words to ' + (r.dropped.length === 1 ? 'it' : 'them') + ' under “Type or edit the lists”.');
+    if (r.duplicateTitles.length) warn.push('Theme used twice: ' + r.duplicateTitles.slice(0, 6).join(', ') + '.');
+    if (warn.length) notes.appendChild(h('div', { class: 'note' }, warn.length === 1 ? warn[0] : h('ul', { style: 'margin-top:0' }, warn.map(function (t) { return h('li', null, t); }))));
+    var fixed = r.repeats ? [plural(r.repeats, 'repeated word') + ' removed, so no word is in two puzzles.'] : [];
+    r.skipped.slice(0, 200).forEach(function (x) { fixed.push(x.raw + ': ' + x.reason); });
+    if (fixed.length) notes.appendChild(h('details', { class: 'fixed-notes' }, [
+      h('summary', null, plural(r.repeats + r.skipped.length, 'word') + ' left out (see why)'), h('ul', null, fixed.map(function (t) { return h('li', null, t); }))
+    ]));
+  }
+
+  async function clearLists() {
+    if (!state.wordsText.trim()) return;
+    var ok = await UI.confirm({ title: 'Clear every word list?', body: 'All the words you added are removed. Save them to a file first if you may want them back.', actions: [{ label: 'Cancel', value: false }, { label: 'Clear them', value: true, danger: true }] });
+    if (ok) setWords('');
+  }
+
+  function readFile(input, done) {
+    var f = input.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { input.value = ''; done(String(reader.result)); };
+    reader.readAsText(f);
+  }
+
+  // ------------------------------------------------------------------ step 4: the checklist
+  // book: the laid-out book when the puzzles are up to date, else null.
+  function checklist(plan, book) {
+    var out = [], n = book ? book.puzzleCount : state.prepared.puzzles.length, pages = plan.pageCount;
+    function add(ok, label, detail, step) { out.push({ state: ok === null ? 'wait' : ok ? 'ok' : 'bad', label: label, detail: detail, step: ok === true ? 0 : step || 0 }); }
+
+    if (!n) add(null, 'Word lists', 'Add your word lists first.', 3);
+    else add(true, 'Word lists', plural(state.prepared.puzzles.length, 'list') + ', ' + plural(state.prepared.wordCount, 'word') + '.');
+    if (n) {
+      var more = 0, few = pages < KDP.MIN_PAGES, many = pages > plan.maxPages;
+      if (few) while (Layout.countPages(state.settings, n + more, plan.solutionsPerPage, plan.contentsPages) < KDP.MIN_PAGES) more++;
+      add(!few && !many, 'Page count', few ? 'Only ' + pages + ' pages. KDP needs at least ' + KDP.MIN_PAGES + ': add ' + plural(more, 'more word list', 'more word lists') + '.'
+        : many ? pages + ' pages. KDP allows at most ' + plan.maxPages + ' at this page size: use fewer word lists or more solutions a page.'
+          : pages + ' pages (KDP allows ' + KDP.MIN_PAGES + ' to ' + plan.maxPages + ').', few ? 3 : 2);
+    }
+    if (!book) { add(null, 'Puzzles', isStale() ? 'Make the puzzles again: the words or the grid settings changed.' : 'Make the puzzles above; the other checks follow by themselves.'); return out; }
+
+    add(true, 'One solution each', 'A solver checked every puzzle: there is exactly one way to fill the grid.');
+    var sample = [], seen = {};
+    book.pages.forEach(function (pg, i) { seen[pg.kind] = (seen[pg.kind] || 0) + 1; if (seen[pg.kind] <= 2) sample.push(i); });
+    var v = Layout.validate(book, sample), st = book.stats, minFont = Math.min(v.minFont, st.minListPt, plan.solutionLetterPt || Infinity);
+    var room = st.minCell >= Layout.MIN_CELL - 1e-6, textOk = minFont >= KDP.MIN_FONT_PT, lineOk = v.minLine >= KDP.MIN_LINE_PT;
+    add(room, 'Room to write', room ? 'The smallest square is ' + inches(st.minCell) + ' wide.' : 'Some squares are only ' + inches(st.minCell) + ' wide, hard to write in. Pick a smaller “Largest grid” or a bigger page.', 2);
+    add(textOk && lineOk, 'Text and lines', !textOk ? 'Some text is under 7 pt. Use fewer solutions a page or a bigger page.' : !lineOk ? 'A line is thinner than 0.75 pt.'
+      : 'Smallest text ' + minFont.toFixed(1) + ' pt, thinnest line ' + v.minLine + ' pt (KDP needs 7 and 0.75).', 2);
+    var inside = !v.outside.length && !st.overflow.length;
+    add(inside, 'Margins', inside ? 'Everything prints inside KDP’s safe area.' : st.overflow.length ? 'Puzzle ' + st.overflow[0] + ' has too many words for the page. Use a bigger page or turn off Large print.' : 'Something prints outside the margins. Try Comfortable margins.', 2);
+    var fonts = !!(WF.FONT_FILES && WF.FONT_FILES.regular);
+    add(fonts, 'Fonts', fonts ? 'Embedded in the PDF, as KDP asks.' : 'The font file did not load (js/fonts.js).');
+    return out;
+  }
+
+  var MARKS = { ok: '✓', bad: '!', wait: '–' }, SAID = { ok: 'Passed: ', bad: 'To fix: ', wait: 'To do: ' };
+  function renderMake(checks) {
+    if (checks) {
+      lastChecks = checks;
+      var ul = $('checks');
+      ul.innerHTML = '';
+      checks.forEach(function (c) {
+        ul.appendChild(h('li', { class: c.state }, [
+          h('span', { class: 'mark', 'aria-hidden': 'true' }, MARKS[c.state]),
+          h('span', null, [h('span', { class: 'sr-only' }, SAID[c.state]), h('b', null, c.label), h('span', { class: 'detail' }, c.detail),
+            c.step ? h('button', { type: 'button', class: 'link-btn', onclick: function () { openStep(c.step, true); } }, 'Go to step ' + c.step) : null])
+        ]));
+      });
+    }
+    var n = state.prepared.puzzles.length, busy = !!state.busy, stale = isStale(), made = hasPuzzles() && !stale;
+    $('make-chip').textContent = busy ? (state.busy.kind === 'export' ? 'Saving the PDF' : 'Making…') : made ? plural(state.puzzles.length, 'puzzle') + ' ready' : stale ? 'Settings changed' : n ? plural(n, 'puzzle') + ' to make' : 'No words yet';
+    $('make-chip').className = 'chip ' + (made && !busy ? 'done' : 'todo');
+    $('make-hint').hidden = busy;
+    $('make-hint').textContent = !n ? 'Add your word lists in step 3 first.'
+      : stale ? 'The words or the grid settings changed after these puzzles were made.'
+        : made ? 'Look through the pages on the right, then download the book.' : 'It takes a few seconds. The book then opens on the right.';
+    var gen = $('generate');
+    gen.hidden = busy;
+    gen.textContent = !n ? 'Go to step 3' : stale ? 'Make the puzzles again' : made ? 'Make a new set' : 'Make ' + plural(n, 'puzzle');
+    gen.classList.toggle('btn-primary', !made);
+    $('cancel').hidden = !busy;
+    $('progress').hidden = !busy;
+
+    var gw = $('gen-warnings');
+    gw.hidden = busy || stale || !state.genWarnings.length;
+    gw.innerHTML = '';
+    if (state.genWarnings.length) {
+      gw.appendChild(h('b', null, plural(state.genWarnings.length, 'list was', 'lists were') + ' left out'));
+      gw.appendChild(h('ul', null, state.genWarnings.map(function (t) { return h('li', null, t); })));
+    }
+
+    $('stale-notice').hidden = !stale || busy;
+    var why = downloadBlock(), top = $('download'), low = $('download-step');
+    top.setAttribute('aria-disabled', String(!!why));
+    top.title = why;
+    top.classList.toggle('is-busy', !!state.busy && state.busy.kind === 'export');
+    low.disabled = !!why;
+    low.classList.toggle('btn-primary', !why);
+    renderHeads();
+  }
+
+  // Why the PDF can't be downloaded now; '' when it can.
+  function downloadBlock() {
+    if (state.busy) return state.busy.kind === 'export' ? 'The PDF is being made' : 'The puzzles are being made';
+    if (!state.book) return state.prepared.puzzles.length ? 'Make the puzzles first' : 'Add your word lists first';
+    if (isStale()) return 'Make the puzzles again first: the words or the grid settings changed';
+    if (state.book.pageCount > state.book.plan.maxPages) return 'Too many pages for KDP at this page size';
+    return '';
+  }
+
+  // ------------------------------------------------------------------ progress
   function showProgress(text, done, total) {
-    $('progress').hidden = false;
-    $('progress-text').textContent = text;
     var pct = total ? Math.round(done / total * 100) : 0;
+    $('progress-text').textContent = text;
     $('progress-bar').setAttribute('aria-valuenow', pct);
     $('progress-bar').firstElementChild.style.width = pct + '%';
+    if (state.busy && state.busy.kind === 'export') $('download').style.setProperty('--p', pct + '%');
   }
-  function hideProgress() { $('progress').hidden = true; }
-  function actionError(msg) { $('action-error').textContent = msg || ''; }
-
-  var toastTimer = null;
-  function toast(msg) {
-    var t = $('toast');
-    t.textContent = msg;
-    t.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.hidden = true; }, 2200);
+  function setBusy(busy) {
+    state.busy = busy;
+    $('download').style.removeProperty('--p');
+    renderMake();
+  }
+  function actionError(msg) {
+    $('action-error').textContent = msg || '';
+    if (msg && state.open !== 4) openStep(4);
   }
 
   // ------------------------------------------------------------------ generation
@@ -490,38 +691,31 @@
     return ex.error ? null : ex;
   }
 
-  function startGenerate() {
+  // seed: used when a project file is opened, to get its puzzles back.
+  function startGenerate(seed) {
     if (state.busy) return;
     actionError('');
-    if (!readForm()) {
-      var bad = form.querySelector('[aria-invalid="true"]');
-      if (bad) bad.focus();
-      actionError('Fix the highlighted field first.');
-      return;
-    }
-    if (!state.prepared || !state.prepared.puzzles.length) {
-      actionError('Add your word lists first.');
-      openWords();
-      return;
-    }
+    refreshPrepared();
+    if (!state.prepared.puzzles.length) { openStep(3, true); return; }
+    var bad = invalidField();
+    if (bad) { showField(bad); UI.toast('Fix this field first.'); return; }
     var s = JSON.parse(JSON.stringify(state.settings));
-    var seedStr = s.seed || randomSeed();
+    var seedStr = s.seed || (typeof seed === 'string' && seed) || randomSeed();
     var key = genKey();
     var jobs = jobsFor(s, state.prepared, seedStr);
     var run = runJobs(jobs, function (done, total) { showProgress('Building puzzle ' + done + ' / ' + total, done, total); });
-    state.busy = { kind: 'generate', cancel: run.cancel };
+    setBusy({ kind: 'generate', cancel: run.cancel });
     showProgress('Building puzzle 0 / ' + jobs.length, 0, jobs.length);
-    updateActions();
 
     run.promise.then(function (results) {
       var puzzles = [], warnings = [], seen = {};
       results.forEach(function (p, i) {
-        var name = jobs[i].title ? '"' + jobs[i].title + '"' : 'List ' + (i + 1);
+        var name = jobs[i].title ? '“' + jobs[i].title + '”' : 'List ' + (i + 1);
         if (p.error) {
-          warnings.push(name + ': only ' + p.placed + ' of ' + p.available + ' words fit in a grid. Add more words (short ones help) and generate again.');
+          warnings.push(name + ': only ' + p.placed + ' of ' + p.available + ' words fit in a grid. Add more words (short ones help) and make the puzzles again.');
           return;
         }
-        if (seen[p.grid]) { warnings.push(name + ': same grid as another puzzle, skipped.'); return; }
+        if (seen[p.grid]) { warnings.push(name + ': same grid as another puzzle.'); return; }
         seen[p.grid] = true;
         p.difficulty = jobs[i].difficulty;
         p.id = puzzles.length + 1;
@@ -532,514 +726,255 @@
       state.genWarnings = warnings;
       state.generatedKey = key;
       state.seedUsed = seedStr;
-      state.page = 0;
       state.busy = null;
-      hideProgress();
       refresh();
-      if (!puzzles.length) actionError('No puzzle could be built. Add more words to each list.');
+      if (puzzles.length) UI.toast(plural(puzzles.length, 'puzzle') + ' made and checked.');
+      else actionError('No puzzle could be built. Add more words to each list.');
     }, function (err) {
-      state.busy = null;
-      hideProgress();
-      if (err && err.message !== 'cancelled') actionError('Generation failed: ' + err.message);
-      updateActions();
+      setBusy(null);
+      if (err && err.message !== 'cancelled') actionError('The puzzles could not be made: ' + err.message);
     });
   }
 
+  // The button of step 4. With the puzzles up to date it swaps them all, so it asks first.
+  async function onMake() {
+    if (hasPuzzles() && !isStale()) {
+      if (state.settings.seed) { UI.toast('The seed in step 2 keeps these grids. Empty it to get new ones.'); return; }
+      var ok = await UI.confirm({ title: 'Make a new set of puzzles?', body: 'Every grid is replaced by a new one. Your words and settings stay.', actions: [{ label: 'Cancel', value: false }, { label: 'Make a new set', value: true, primary: true }] });
+      if (!ok) return;
+    }
+    startGenerate();
+  }
+
   // ------------------------------------------------------------------ export
-  function startExport() {
-    if (state.busy || !state.book || isStale()) return;
-    actionError('');
-    var book = state.book;
-    if (book.pageCount > book.plan.maxPages) {
-      actionError('This book has ' + book.pageCount + ' pages. KDP allows at most ' + book.plan.maxPages + ' at this trim size.');
+  async function download() {
+    var why = downloadBlock();
+    if (why) {
+      if (state.busy) return;
+      UI.toast(why + '.');
+      openStep(state.prepared.puzzles.length ? 4 : 3, true);
       return;
     }
-    var cancelled = false;
-    state.busy = { kind: 'export', cancel: function () { cancelled = true; } };
-    updateActions();
+    var bad = lastChecks.filter(function (c) { return c.state === 'bad'; });
+    if (bad.length) {
+      var go = await UI.confirm({
+        title: 'The book is not ready for KDP yet',
+        body: bad.map(function (c) { return c.label + ': ' + c.detail; }).concat(['You can download it anyway to have a look.']),
+        actions: [{ label: 'Keep working', value: false }, { label: 'Download anyway', value: true, primary: true }]
+      });
+      if (!go) return;
+    }
+    startExport();
+  }
+
+  function startExport() {
+    if (downloadBlock()) return;
+    actionError('');
+    var book = state.book, cancelled = false;
+    setBusy({ kind: 'export', cancel: function () { cancelled = true; } });
+    function stop(msg) { setBusy(null); if (msg) actionError(msg); }
 
     // Independent re-check of every puzzle (fresh solver run), in small async slices.
     var i = 0, list = state.puzzles;
     (function verifyStep() {
-      if (cancelled) { state.busy = null; hideProgress(); updateActions(); return; }
+      if (cancelled) { stop(); return; }
       var start = Date.now();
       for (; i < list.length && Date.now() - start < 30; i++) {
-        if (!engine.verifyPuzzle(list[i])) {
-          state.busy = null; hideProgress(); updateActions();
-          actionError('Puzzle ' + list[i].id + ' failed its final check. Please click Generate again.');
-          return;
-        }
+        if (!engine.verifyPuzzle(list[i])) { stop('Puzzle ' + list[i].id + ' failed its final check. Please make the puzzles again.'); return; }
       }
-      showProgress('Checking puzzles ' + i + ' / ' + list.length, i, list.length);
-      if (i < list.length) { setTimeout(verifyStep, 0); return; }
-      setTimeout(buildPdf, 20);
+      showProgress('Checking puzzle ' + i + ' / ' + list.length, i, list.length);
+      setTimeout(i < list.length ? verifyStep : buildPdf, i < list.length ? 0 : 20);
     })();
 
     function buildPdf() {
-      showProgress('Checking pages…', 0, 1);
+      showProgress('Checking the pages…', 0, 1);
       var v = Layout.validate(book);
-      if (!v.ok) {
-        state.busy = null; hideProgress(); updateActions();
-        actionError('Layout check failed (page ' + (v.outside[0] ? v.outside[0].page : '?') + '). Try Comfortable margins or a bigger trim.');
-        return;
-      }
+      if (!v.ok) { stop('The layout check failed (page ' + (v.outside[0] ? v.outside[0].page : '?') + '). Try Comfortable margins or a bigger page.'); return; }
       WF.Pdf.exportBook(book, {
         isCancelled: function () { return cancelled; },
-        onProgress: function (done, total) { showProgress('Building PDF page ' + done + ' / ' + total, done, total); }
+        onProgress: function (done, total) { showProgress('Building page ' + done + ' / ' + total, done, total); }
       }).then(function (res) {
-        showProgress('Saving PDF…', 1, 1);
+        showProgress('Saving the PDF…', 1, 1);
         setTimeout(function () {
           try {
-            downloadBlob(res.doc.output('blob'), res.fileName);
-          } catch (e) { actionError('Could not save the PDF: ' + e.message); }
-          state.busy = null; hideProgress(); updateActions();
+            UI.download(res.doc.output('blob'), res.fileName);
+            stop();
+            UI.toast('Book PDF saved: ' + book.pageCount + ' pages.');
+          } catch (e) { stop('The PDF could not be saved: ' + e.message); }
         }, 30);
-      }, function (err) {
-        state.busy = null; hideProgress(); updateActions();
-        if (err && err.message !== 'cancelled') actionError('PDF export failed: ' + err.message);
-      });
+      }, function (err) { stop(err && err.message !== 'cancelled' ? 'The PDF could not be made: ' + err.message : ''); });
     }
-  }
-
-  function downloadBlob(blob, name) {
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
   }
 
   // ------------------------------------------------------------------ preview
-  function visibleIndices() {
-    var book = state.book, p = state.page;
-    if (state.ui.view === 'single') return [p];
-    // Spread: even page numbers on the left, odd on the right. Page 1 stands alone on the right.
-    var num = p + 1;
-    var left = num % 2 === 0 ? p : p - 1, right = left + 1;
-    return [left >= 0 ? left : null, right < book.pageCount ? right : null];
-  }
-
   function renderPreview() {
-    var book = state.book, stage = $('stage'), host = $('pages');
-    $('empty').hidden = !!book;
-    host.hidden = !book;
-    stage.classList.toggle('fit', state.ui.zoom === 'fit' && !!book);
-    if (!book) {
-      $('page-input').value = 0; $('page-input').disabled = true;
-      $('page-total').textContent = '/ 0';
-      $('prev').disabled = $('next').disabled = true;
-      return;
-    }
-    $('page-input').disabled = false;
-    $('page-input').max = book.pageCount;
-    $('page-input').value = state.page + 1;
-    $('page-total').textContent = '/ ' + book.pageCount;
-
-    var idx = visibleIndices();
-    $('prev').disabled = Math.min.apply(null, idx.filter(isNum)) <= 0;
-    $('next').disabled = Math.max.apply(null, idx.filter(isNum)) >= book.pageCount - 1;
-
-    var pageW = book.pageSize.w, pageH = book.pageSize.h, count = idx.length;
-    var scale;
-    if (state.ui.zoom === 'fit') {
-      var availW = stage.clientWidth - 56, availH = stage.clientHeight - 64;
-      scale = Math.max(20, Math.min(availW / (pageW * count), availH / pageH));
-    } else scale = 96; // 100% = 96 CSS px per inch
-
-    host.className = 'pages' + (count > 1 ? ' spread' : '');
-    host.innerHTML = '';
-    idx.forEach(function (i, k) {
-      var sheet = document.createElement('div');
-      sheet.style.width = Math.round(pageW * scale) + 'px';
-      sheet.style.height = Math.round(pageH * scale) + 'px';
-      if (i === null) { sheet.className = 'sheet blank'; host.appendChild(sheet); return; }
-      var page = book.renderPage(i);
-      sheet.className = 'sheet ' + (count > 1 ? (k === 0 ? 'left' : 'right') : '');
-      sheet.innerHTML = WF.Preview.pageSVG(page, { showGuides: state.ui.guides });
-      var label = document.createElement('div');
-      label.className = 'sheet-label';
-      label.textContent = 'Page ' + page.number + ' · ' + (page.side === 'right' ? 'right-hand' : 'left-hand');
-      sheet.appendChild(label);
-      host.appendChild(sheet);
-    });
-  }
-  function isNum(v) { return typeof v === 'number'; }
-
-  function goTo(index) {
-    if (!state.book) return;
-    state.page = Math.max(0, Math.min(state.book.pageCount - 1, index));
-    renderPreview();
-  }
-  function step(dir) {
-    if (!state.book) return;
-    if (state.ui.view === 'single') { goTo(state.page + dir); return; }
-    var idx = visibleIndices().filter(isNum);
-    goTo(dir > 0 ? Math.max.apply(null, idx) + 1 : Math.min.apply(null, idx) - 1);
+    $('viewer').classList.toggle('is-empty', !state.book);
+    if (state.book) WF.Viewer.show(state.book, state.generatedKey + '|' + state.seedUsed);
+    else WF.Viewer.showMessage(emptyState());
   }
 
-  // ------------------------------------------------------------------ words dialog
-  var dlg = $('words-dialog');
-  var draft = null;          // dialog-local copy of the word options until "Use these words"
-  var copied = {};           // prompt index -> copied (for the check marks)
-  var statusTimer = null;
-
-  function openWords() {
-    draft = { noRepeats: state.settings.noRepeats, stripAccents: state.settings.stripAccents, minLen: state.settings.minLen };
-    var w = state.wizard;
-    $('wz-topic').value = w.topic;
-    $('wz-audience').value = w.audience;
-    $('wz-language').value = w.language;
-    $('wz-count').value = w.count;
-    $('wz-wordsPer').value = w.wordsPer;
-    $('wz-themes').value = w.themes;
-    $('words-input').value = state.wordsText;
-    $('noRepeats').checked = draft.noRepeats;
-    $('stripAccents').checked = draft.stripAccents;
-    $('minLen').value = String(draft.minLen);
-    renderPrompts();
-    renderWordsStatus();
-    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
-    setTimeout(function () { (state.wordsText ? $('paste-input') : $('wz-topic')).focus(); }, 30);
-  }
-  function closeWords() {
-    if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open');
+  function emptyState() {
+    var n = state.prepared.puzzles.length, all = n >= state.wizard.count;
+    function button(label, primary, fn) { return h('button', { type: 'button', class: 'btn' + (primary ? ' btn-primary' : ''), onclick: fn }, label); }
+    return h('div', { class: 'empty-state' }, [
+      h('p', { class: 'eyebrow' }, 'Word fill-in books for KDP'),
+      h('h2', null, n ? (all ? 'Your word lists are in' : n + ' of ' + state.wizard.count + ' word lists are in') : 'Make a word fill-in puzzle book'),
+      h('p', null, n ? (all ? '' : 'Add the rest in step 3, or make these now and add more later. ') + 'The pages show up here.'
+        : 'Plan the book, let a free AI chat write the word lists (or use your own), and download a print-ready PDF.'),
+      h('div', { class: 'empty-actions' }, n
+        ? [button('Make ' + plural(n, 'puzzle'), all, function () { openStep(4); startGenerate(); })]
+        : [button('Plan the book', true, function () { openStep(1, true); }), button('I have my own words', false, ownWords)]),
+      h('ul', { class: 'feature-grid' }, [
+        ['One solution each', 'A solver checks every puzzle before it goes in the book.'],
+        ['Three levels', 'Easy, medium and hard, or a mix that gets harder.'],
+        ['Ready for KDP', 'Margins, gutter, text size and page count follow KDP’s rules.'],
+        ['New grids every time', 'The same words never make the same book twice.']
+      ].map(function (f) { return h('li', null, [h('strong', null, f[0]), f[1]]); }))
+    ]);
   }
 
-  function readWizard() {
-    var w = state.wizard;
-    w.topic = $('wz-topic').value;
-    w.audience = $('wz-audience').value;
-    w.language = $('wz-language').value;
-    var c = Math.round(Number($('wz-count').value));
-    if (c >= 1 && c <= 500) w.count = c;
-    var wp = Math.round(Number($('wz-wordsPer').value));
-    if (wp >= 15 && wp <= 80) w.wordsPer = wp;
-    w.themes = $('wz-themes').value;
+  function ownWords() { showField($('words-input')); $('words-input').scrollIntoView({ block: 'center' }); }
+
+  // ------------------------------------------------------------------ project file
+  function hasWork() { return !!(state.wordsText.trim() || state.settings.bookTitle || state.wizard.themes.trim()); }
+
+  function saveProject() {
+    var data = { app: 'word-fill-in-prints', version: 1, settings: state.settings, wizard: state.wizard, words: state.wordsText, seedUsed: hasPuzzles() && !isStale() ? state.seedUsed : null };
+    var slug = state.settings.bookTitle.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    UI.download(JSON.stringify(data), (slug || 'word-fill-in') + '-project.json', 'application/json');
+    UI.toast('Project file saved. Open it later with “Open project file”.');
   }
 
-  function draftSettings() {
-    var s = JSON.parse(JSON.stringify(state.settings));
-    s.noRepeats = draft.noRepeats; s.stripAccents = draft.stripAccents; s.minLen = draft.minLen;
-    return s;
-  }
-
-  function currentPrompts() {
-    var w = state.wizard, s = state.settings;
-    var themes = Words.parseThemes(w.themes);
-    return Words.buildPrompts({
-      themes: themes, count: w.count, wordsPer: w.wordsPer, minLen: Math.max(3, s.minLen), maxLen: Math.min(12, maxGrid(s)),
-      audience: w.audience, language: w.language, topic: w.topic, difficulty: s.difficulty === 'mixed' ? 'medium' : s.difficulty
-    });
-  }
-
-  var promptCache = [];
-  function renderPrompts() {
-    var w = state.wizard, s = state.settings;
-    var themes = Words.parseThemes(w.themes);
-    $('wz-themes-count').textContent = '(' + themes.length + ' of ' + w.count + ')';
-    var fit = Math.round(difficultiesUsed(s).map(function (d) { return Layout.gridFor(s, d).target; }).reduce(function (a, b) { return a + b; }, 0) / difficultiesUsed(s).length);
-    $('wz-wordsPer-help').textContent = 'Up to about ' + fit + ' words fit in each grid. Asking for more gives the app more choice, so the grids come out fuller.';
-    promptCache = currentPrompts();
-    copied = {};
-    var ol = $('prompt-list');
-    ol.innerHTML = '';
-    if (promptCache.length > 1 && themes.length < w.count) {
-      var warn = document.createElement('li');
-      warn.className = 'prompt-warn';
-      warn.textContent = 'Only ' + themes.length + ' of ' + w.count + ' themes listed. Paste every prompt in the same chat so the AI can see the themes it already made up, or click "Fill with random ideas" first.';
-      ol.appendChild(warn);
-    }
-    promptCache.forEach(function (p, i) {
-      var li = document.createElement('li');
-      var span = document.createElement('span');
-      span.className = 'plabel';
-      span.textContent = p.label;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-small';
-      btn.textContent = 'Copy';
-      btn.addEventListener('click', function () {
-        copyText(p.text).then(function (ok) {
-          if (!ok) { showPrompt(i); toast('Copy blocked by the browser: select the prompt text below and copy it.'); return; }
-          copied[i] = true;
-          li.classList.add('copied');
-          btn.textContent = 'Copied';
-          showPrompt(i);
-          toast('Prompt ' + (i + 1) + ' copied. Paste it in ' + (i ? 'the same chat' : 'ChatGPT, Claude, Gemini or Grok') + ', then Add the answer.');
-        });
-      });
-      p.li = li;
-      p.btn = btn;
-      li.appendChild(span);
-      li.appendChild(btn);
-      ol.appendChild(li);
-    });
-    showPrompt(0);
-    updateProgress();
-  }
-
-  // How far the added answers go: marks the prompts already answered and points at the next one.
-  function listsAdded() { return Words.parse($('words-input').value).puzzles.length; }
-  function nextPrompt(have) {
-    for (var i = 0; i < promptCache.length; i++) if (promptCache[i].to > have) return i;
-    return -1;
-  }
-  function updateProgress() {
-    if (!promptCache.length) return;
-    var have = listsAdded(), total = state.wizard.count, next = nextPrompt(have);
-    promptCache.forEach(function (p, i) {
-      p.li.classList.toggle('done', p.to <= have);
-      p.btn.classList.toggle('btn-primary', i === next);
-    });
-    var out = $('add-progress');
-    if (!have) out.textContent = promptCache.length > 1 ? promptCache.length + ' prompts to go. Start with prompt 1.' : '';
-    else if (next < 0) out.textContent = '✓ ' + have + ' of ' + total + ' lists added. All done.';
-    else out.textContent = have + ' of ' + total + ' lists added · next: prompt ' + (next + 1);
-  }
-
-  // Moves the pasted answer into the word lists. Returns false when it held no lists.
-  function addPasted() {
-    var box = $('paste-input'), text = box.value.replace(/```[a-zA-Z]*/g, '').trim();
-    if (!text) { toast('Paste the AI’s answer in the box first.'); box.focus(); return false; }
-    var n = Words.parse(text).puzzles.length;
-    if (!n) { toast('No word lists found in that answer. Paste the whole answer, including the titles.'); box.focus(); return false; }
-    var list = $('words-input'), cur = list.value.replace(/\s+$/, '');
-    list.value = cur ? cur + '\n\n' + text : text;
-    list.scrollTop = list.scrollHeight;
-    box.value = '';
-    renderWordsStatus();
-    var next = nextPrompt(listsAdded());
-    toast('Added ' + n + ' list' + (n === 1 ? '' : 's') + '.' + (next >= 0 ? ' Now copy prompt ' + (next + 1) + '.' : ' All prompts done: click "Use these words".'));
-    box.focus();
-    return true;
-  }
-  function showPrompt(i) {
-    var p = promptCache[i];
-    $('prompt-preview').textContent = p ? p.text : '';
-    document.querySelector('.prompt-preview summary').textContent = p ? 'See prompt ' + (i + 1) : 'See prompt';
-    if (i > 0) document.querySelector('.prompt-preview').open = true;
-  }
-
-  function copyText(text) {
-    function fallback() {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed'; ta.style.opacity = '0';
-      (dlg.open ? dlg : document.body).appendChild(ta);
-      ta.select();
-      var ok = false;
-      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-      ta.remove();
-      return ok;
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
-    }
-    return Promise.resolve(fallback());
-  }
-
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-
-  function renderWordsStatus() {
-    var text = $('words-input').value, box = $('wd-status');
-    updateProgress();
-    if (!text.trim()) { box.innerHTML = ''; return; }
-    var prep = prepareWords(text, draftSettings()), html = [], r = prep.report;
-    var n = prep.puzzles.length;
-    if (n) {
-      html.push('<div class="ok-line">✓ ' + n + ' puzzle' + (n === 1 ? '' : 's') + ' · ' + nf(prep.wordCount) + ' words ready</div>');
-      var titles = prep.puzzles.filter(function (p) { return p.title; }).map(function (p) { return p.title; });
-      if (titles.length) html.push('<div class="themes">' + esc(titles.slice(0, 10).join(' · ')) + (titles.length > 10 ? ' · …' : '') + '</div>');
-      else html.push('<div class="themes">No theme titles found: the words are split into ' + n + ' untitled puzzles.</div>');
-    } else {
-      html.push('<div class="bad-line">No usable word lists found yet.</div>');
-    }
-    prep.errors.forEach(function (e) { html.push('<div class="warn-line">' + esc(e) + '</div>'); });
-    if (r.dropped.length) {
-      html.push('<div class="warn-line">' + r.dropped.length + ' list' + (r.dropped.length === 1 ? ' has' : 's have') + ' fewer than ' + MIN_WORDS + ' usable words and will be skipped: ' +
-        esc(r.dropped.slice(0, 6).map(function (d) { return d.title + ' (' + d.count + ')'; }).join(', ')) + (r.dropped.length > 6 ? ', …' : '') + '</div>');
-    }
-    if (r.duplicateTitles.length) html.push('<div class="warn-line">Theme used twice: ' + esc(r.duplicateTitles.slice(0, 6).join(', ')) + '</div>');
-    if (r.repeats) html.push('<div class="warn-line">' + r.repeats + ' repeated word' + (r.repeats === 1 ? '' : 's') + ' removed so no word appears in two puzzles.</div>');
-    if (r.skipped.length) {
-      html.push('<details><summary>' + r.skipped.length + (r.skipped.length >= 400 ? '+' : '') + ' word' + (r.skipped.length === 1 ? '' : 's') + ' skipped (see why)</summary><ul>' +
-        r.skipped.slice(0, 200).map(function (x) { return '<li>' + esc(x.raw) + ': ' + esc(x.reason) + '</li>'; }).join('') + '</ul></details>');
-    }
-    box.innerHTML = html.join('');
-  }
-  function scheduleStatus() { clearTimeout(statusTimer); statusTimer = setTimeout(renderWordsStatus, 250); }
-
-  function applyWords() {
-    // An answer left in the paste box is added rather than lost.
-    if ($('paste-input').value.trim() && !addPasted()) return;
-    var text = $('words-input').value;
-    var prep = prepareWords(text, draftSettings());
-    if (text.trim() && !prep.puzzles.length) {
-      renderWordsStatus();
-      $('words-input').focus();
-      return;
-    }
-    state.settings.noRepeats = draft.noRepeats;
-    state.settings.stripAccents = draft.stripAccents;
-    state.settings.minLen = draft.minLen;
-    state.wordsText = text;
+  function load(data) {
+    if (state.busy) state.busy.cancel();
+    state.settings = sanitizeSettings(data && data.settings);
+    state.wizard = sanitizeWizard(data && data.wizard);
+    state.wordsText = data && typeof data.words === 'string' ? data.words : '';
+    state.puzzles = state.example = state.generatedKey = state.seedUsed = null;
+    state.genWarnings = [];
+    state.seen = {};
+    prompts = { key: '', list: [], sel: 0, copied: {} };
+    $('action-error').textContent = '';
+    writeForm();
     refreshPrepared();
-    closeWords();
-    actionError('');
     refresh();
-    if (state.prepared.puzzles.length) toast(state.prepared.puzzles.length + ' puzzles ready. Click Generate.');
   }
 
-  // After an edit: rebuild the prompts once typing pauses, and show that they changed
-  // (a small "Updated" badge and a short highlight), since any earlier copy is now stale.
-  var promptTimer = null, badgeTimer = null;
-  function onWizardEdit(now) {
-    readWizard();
-    clearTimeout(promptTimer);
-    promptTimer = setTimeout(function () {
-      var before = promptCache.map(function (p) { return p.text.replace(/Variation code \w+/, ''); }).join('|');
-      renderPrompts();
-      var after = promptCache.map(function (p) { return p.text.replace(/Variation code \w+/, ''); }).join('|');
-      if (before === after) return;
-      var ol = $('prompt-list'), badge = $('prompts-updated');
-      ol.classList.remove('flash');
-      void ol.offsetWidth; // restart the highlight animation
-      ol.classList.add('flash');
-      badge.hidden = false;
-      clearTimeout(badgeTimer);
-      badgeTimer = setTimeout(function () { badge.hidden = true; ol.classList.remove('flash'); }, 2000);
-    }, now ? 0 : 300);
+  async function openProject(text) {
+    var data = null;
+    try { data = JSON.parse(text); } catch (e) { /* not JSON */ }
+    if (!data || data.app !== 'word-fill-in-prints' || !data.settings) { UI.toast('That file is not a project file from this app.'); return; }
+    if (hasWork() && !(await UI.confirm({ title: 'Open this project?', body: 'The book you have open now is replaced. Save it first if you want to keep it.', actions: [{ label: 'Cancel', value: false }, { label: 'Open it', value: true, primary: true }] }))) return;
+    load(data);
+    state.seen = { 1: true, 2: true };
+    var n = state.prepared.puzzles.length;
+    openStep(n ? 4 : 1);
+    if (n && typeof data.seedUsed === 'string') startGenerate(data.seedUsed);   // the same seed gives the same puzzles
+    else UI.toast('Project opened.');
   }
 
-  function bindWordsDialog() {
-    ['wz-topic', 'wz-audience', 'wz-language', 'wz-count', 'wz-wordsPer', 'wz-themes'].forEach(function (id) {
-      $(id).addEventListener('input', function () { onWizardEdit(false); });
-      $(id).addEventListener('change', function () { onWizardEdit(true); });
+  async function startOver() {
+    var ok = await UI.confirm({ title: 'Start a new book?', body: ['Everything in this book is cleared: the plan, the words, the settings and the puzzles.', 'Save the project file first if you want to keep it.'], actions: [{ label: 'Cancel', value: false }, { label: 'Clear and start over', value: true, danger: true }] });
+    if (!ok) return;
+    load(null);
+    openStep(1, true);
+  }
+
+  // ------------------------------------------------------------------ events
+  var OWN_HANDLERS = ['paste-input', 'words-input', 'lists-file', 'prompt-preview'];
+  function onFormChange(e) {
+    var el = e.target;
+    if (OWN_HANDLERS.indexOf(el.id) >= 0) return;
+    if (el.hasAttribute('data-wizard')) readWizard();
+    else {
+      if (el.id === 'solutionsPerPage') state.settings.solutionsPerPage = Number(el.value);
+      readForm();
+      refreshPrepared();   // grid size (level, page size, large print) limits the word length
+    }
+    if (e.type === 'input' && /^(text|number|textarea)$/.test(el.type)) refreshSoon(); else refresh();
+    if (el.name === 'count' && el.value === 'other' && e.type === 'change') $('wz-count').focus();
+  }
+
+  function bind() {
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    form.addEventListener('change', onFormChange);
+    form.addEventListener('input', function (e) { if (/^(text|number|textarea)$/.test(e.target.type)) onFormChange(e); });
+
+    Array.prototype.forEach.call(document.querySelectorAll('.step-head'), function (b, i) {
+      b.addEventListener('click', function () { openStep(state.open === i + 1 ? 0 : i + 1); });
     });
+    Array.prototype.forEach.call(form.querySelectorAll('[data-step]'), function (b) {
+      b.addEventListener('click', function () { openStep(Number(b.getAttribute('data-step')), true); });
+    });
+
     $('wz-ideas').addEventListener('click', function () {
       readWizard();
-      var have = Words.parseThemes(state.wizard.themes);
-      var need = Math.max(0, state.wizard.count - have.length);
-      if (!need) { toast('You already have ' + have.length + ' themes.'); return; }
+      var have = Words.parseThemes(state.wizard.themes), need = Math.max(0, state.wizard.count - have.length);
+      if (!need) { UI.toast('You already have ' + plural(have.length, 'theme') + '.'); return; }
       var ideas = Words.suggestThemes(need, have);
-      $('wz-themes').value = have.concat(ideas).join('\n');
-      onWizardEdit(true);
-      if (ideas.length < need) toast('Added ' + ideas.length + ' ideas. Type or ask ChatGPT for the rest.');
+      $('wz-themes').value = state.wizard.themes = have.concat(ideas).join('\n');
+      refresh();
+      if (ideas.length < need) UI.toast('Added ' + plural(ideas.length, 'idea') + '. Type the rest, or let the AI pick them.');
     });
     $('wz-theme-prompt').addEventListener('click', function () {
       readWizard();
       var w = state.wizard;
-      copyText(Words.themePrompt({ count: w.count, topic: w.topic, audience: w.audience, language: w.language, wordsPer: w.wordsPer })).then(function (ok) {
-        toast(ok ? 'Theme prompt copied. Paste ChatGPT’s list into the Themes box.' : 'Copy blocked by the browser.');
+      UI.copyText(Words.themePrompt({ count: w.count, topic: w.topic, audience: w.audience, language: w.language, wordsPer: w.wordsPer }), $('wz-theme-prompt')).then(function (ok) {
+        if (ok) UI.toast('Paste it in an AI chat, then paste the list it writes into Themes.');
       });
     });
-    $('words-input').addEventListener('input', scheduleStatus);
-    $('wd-add').addEventListener('click', addPasted);
+
+    $('own-words').addEventListener('click', ownWords);
+    $('copy-prompt').addEventListener('click', copyPrompt);
+    $('add-reply').addEventListener('click', addReply);
     $('paste-input').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addPasted(); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addReply(); }
     });
-    ['noRepeats', 'stripAccents'].forEach(function (id) {
-      $(id).addEventListener('change', function () { draft[id] = $(id).checked; renderWordsStatus(); });
+    $('words-input').addEventListener('input', function () { setWords($('words-input').value, true); });
+    $('lists-open').addEventListener('click', function () { $('lists-file').click(); });
+    $('lists-file').addEventListener('change', function () {
+      readFile($('lists-file'), function (text) {
+        var cur = state.wordsText.trim();
+        setWords(cur ? cur + '\n\n' + text : text);
+      });
     });
-    $('minLen').addEventListener('change', function () { draft.minLen = Number($('minLen').value); renderWordsStatus(); });
-    $('wd-clear').addEventListener('click', function () {
-      if ($('words-input').value.trim() && !window.confirm('Remove all the words in the box?')) return;
-      $('words-input').value = '';
-      renderWordsStatus();
+    $('lists-save').addEventListener('click', function () {
+      if (!state.wordsText.trim()) { UI.toast('There are no word lists to save yet.'); return; }
+      UI.download(state.wordsText, 'word-lists.txt', 'text/plain;charset=utf-8');
     });
-    $('wd-load').addEventListener('click', function () { $('wd-file').click(); });
-    $('wd-file').addEventListener('change', function () {
-      var f = $('wd-file').files[0];
-      if (!f) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var cur = $('words-input').value.trim();
-        $('words-input').value = cur ? cur + '\n\n' + reader.result : String(reader.result);
-        $('wd-file').value = '';
-        renderWordsStatus();
-      };
-      reader.readAsText(f);
-    });
-    $('wd-save').addEventListener('click', function () {
-      var text = $('words-input').value;
-      if (!text.trim()) { toast('The box is empty.'); return; }
-      downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'word-lists.txt');
-    });
-    $('wd-apply').addEventListener('click', applyWords);
-    $('wd-cancel').addEventListener('click', closeWords);
-    $('wd-close').addEventListener('click', closeWords);
-    $('wd-form').addEventListener('submit', function (e) { e.preventDefault(); });
-  }
+    $('lists-clear').addEventListener('click', clearLists);
 
-  // ------------------------------------------------------------------ events
-  function onFormChange() {
-    readForm();
-    refreshPrepared();   // grid size (difficulty, trim, large print) limits the word length
-    refresh();
-  }
-
-  function init() {
-    buildTrimSelect();
-    // Nothing is kept between visits: a reload starts from the defaults.
-    state.settings = sanitizeSettings(null);
-    state.wizard = sanitizeWizard(null);
-    refreshPrepared();
-
-    writeForm(state.settings);
-    setRadio('zoom', state.ui.zoom);
-    setRadio('view', state.ui.view);
-    $('show-margins').checked = state.ui.guides;
-
-    form.addEventListener('change', onFormChange);
-    form.addEventListener('input', function (e) {
-      if (e.target.type === 'text' || e.target.type === 'number' || e.target.tagName === 'TEXTAREA') onFormChange();
-    });
-    form.addEventListener('submit', function (e) { e.preventDefault(); });
-
-    $('open-words').addEventListener('click', openWords);
-    $('empty-add-words').addEventListener('click', openWords);
-    bindWordsDialog();
-
-    $('generate').addEventListener('click', startGenerate);
-    $('download').addEventListener('click', startExport);
+    $('generate').addEventListener('click', onMake);
+    $('remake').addEventListener('click', startGenerate);
     $('cancel').addEventListener('click', function () { if (state.busy) state.busy.cancel(); });
+    $('download').addEventListener('click', download);
+    $('download-step').addEventListener('click', download);
 
-    $('prev').addEventListener('click', function () { step(-1); });
-    $('next').addEventListener('click', function () { step(1); });
-    $('page-input').addEventListener('change', function () {
-      var v = parseInt($('page-input').value, 10);
-      if (isFinite(v)) goTo(v - 1); else renderPreview();
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="zoom"]'), function (r) {
-      r.addEventListener('change', function () { state.ui.zoom = r.value; renderPreview(); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="view"]'), function (r) {
-      r.addEventListener('change', function () { state.ui.view = r.value; renderPreview(); });
-    });
-    $('show-margins').addEventListener('change', function () { state.ui.guides = $('show-margins').checked; renderPreview(); });
-    $('stage').addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') { step(1); e.preventDefault(); }
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { step(-1); e.preventDefault(); }
-      else if (e.key === 'Home') { goTo(0); e.preventDefault(); }
-      else if (e.key === 'End' && state.book) { goTo(state.book.pageCount - 1); e.preventDefault(); }
-    });
-    var resizeTimer = null;
-    window.addEventListener('resize', function () {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { if (state.ui.zoom === 'fit') renderPreview(); }, 80);
-    });
+    $('btnExport').addEventListener('click', saveProject);
+    $('btnImport').addEventListener('click', function () { $('fileImport').click(); });
+    $('fileImport').addEventListener('change', function () { readFile($('fileImport'), openProject); });
+    $('btnStartOver').addEventListener('click', startOver);
+    // The work lives in this tab only, so ask before leaving once there is some.
+    window.addEventListener('beforeunload', function (e) { if (hasWork()) { e.preventDefault(); e.returnValue = ''; } });
+  }
 
-    WF.Preview.installFonts();
-    if (document.fonts && document.fonts.load) {
-      Promise.all([document.fonts.load('400 12px ' + WF.Preview.FAMILY), document.fonts.load('700 12px ' + WF.Preview.FAMILY)])
-        .then(renderPreview, function () {});
-    }
-    refresh();
+  function start() {
+    buildTrimSelect();
+    WF.Viewer.init();
+    bind();
+    load(null);
+    openStep(1);
+    $('loading').hidden = true;
+    $('app').setAttribute('aria-busy', 'false');
+    WF.App.ready = true;
   }
 
   // Test hook (used by the automated browser check; harmless otherwise).
-  WF.App = { state: state, generate: startGenerate, exportPdf: startExport, refresh: refresh, openWords: openWords, applyWords: applyWords };
+  WF.App = { state: state, ready: false, openStep: openStep, setWords: setWords, openProject: openProject, refresh: refresh };
 
-  init();
+  WF.Preview.installFonts();
+  Promise.all([
+    UI.registerFonts(),
+    document.fonts.load('400 12px ' + WF.Preview.FAMILY), document.fonts.load('700 12px ' + WF.Preview.FAMILY)
+  ]).then(start, start);
 })();

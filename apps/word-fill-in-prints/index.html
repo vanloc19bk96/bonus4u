@@ -1,418 +1,367 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Word Fill-In Prints</title>
-  <link rel="stylesheet" href="css/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Fill-In Prints</title>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div class="app">
-    <aside class="sidebar" aria-label="Book settings">
-      <header class="brand">
+<noscript><p class="noscript">This app needs JavaScript. Please allow scripts for this page and reload it.</p></noscript>
+<div class="app" id="app" aria-busy="true">
+  <aside class="sidebar" aria-label="Book steps">
+    <header class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="11.3" height="11.3"/><rect x="25.6" y="25.6" width="11.3" height="11.3"/></g><rect x="14.3" y="14.3" width="11.3" height="11.3" fill="currentColor" opacity=".22"/><path d="M3 3h34v34H3zM14.3 3v34M25.6 3v34M3 14.3h34M3 25.6h34" fill="none" stroke="currentColor" stroke-width="1.6"/><g fill="currentColor" font-size="8.5" font-family="sans-serif" font-weight="700" text-anchor="middle"><text x="20" y="11.7">P</text><text x="8.6" y="23">F</text><text x="20" y="23">I</text><text x="31.2" y="23">T</text><text x="20" y="34.3">N</text></g></svg>
+      <div>
         <h1>Word Fill-In Prints</h1>
-        <p>Print-ready Word Fill-In puzzle books for Amazon KDP.</p>
-      </header>
+        <p class="brand-sub">Word fill-in books for Amazon KDP</p>
+      </div>
+    </header>
 
-      <form id="settings" novalidate>
-        <!-- 1. Words -->
-        <section class="group">
-          <h2>1. Words</h2>
-          <div class="words-card" id="words-card">
-            <p class="words-status" id="words-status">No words yet.</p>
-            <p class="help" id="words-detail">Your puzzles are built from your own word lists. Ask ChatGPT for them (free) or type your own.</p>
-            <button type="button" class="btn btn-primary btn-block" id="open-words">Add words</button>
-          </div>
-        </section>
+    <form id="settings" novalidate>
+      <ol class="steps" id="steps">
 
-        <!-- 2. Book -->
-        <section class="group">
-          <h2>2. Book</h2>
-          <div class="field">
-            <label for="trim">Trim size</label>
-            <select id="trim" name="trim"></select>
-            <p class="help">The finished page size of your paperback.</p>
-          </div>
-
-          <div class="field">
-            <label for="difficulty">Difficulty</label>
-            <select id="difficulty" name="difficulty">
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
-              <option value="mixed">Mixed (Easy to Hard)</option>
-            </select>
-            <p class="help" id="difficulty-help"></p>
-          </div>
-
-          <fieldset class="field">
-            <legend>Grid style</legend>
-            <div class="segmented" id="gridStyle">
-              <label><input type="radio" name="gridStyle" value="open"><span>Open</span></label>
-              <label><input type="radio" name="gridStyle" value="blocks"><span>Dark blocks</span></label>
+        <!-- 1. The book -->
+        <li class="step" id="step1">
+          <button type="button" class="step-head" aria-controls="step1-body"><span class="step-num">1</span><span class="step-title">The book</span><span class="chip todo"></span></button>
+          <div class="step-body" id="step1-body">
+            <p class="lead">Who is the book for, what is it about and how many puzzles does it hold?</p>
+            <fieldset class="field">
+              <legend class="field-label">Who will solve it?</legend>
+              <div class="cards">
+                <label class="radio card"><input type="radio" name="audience" value="adults" data-wizard><span><b>Adults</b></span></label>
+                <label class="radio card"><input type="radio" name="audience" value="seniors" data-wizard><span><b>Seniors</b></span></label>
+                <label class="radio card"><input type="radio" name="audience" value="teens" data-wizard><span><b>Teens</b></span></label>
+                <label class="radio card"><input type="radio" name="audience" value="kids" data-wizard><span><b>Kids (8 to 12)</b></span></label>
+                <label class="radio card"><input type="radio" name="audience" value="all" data-wizard><span><b>All ages</b></span></label>
+              </div>
+            </fieldset>
+            <fieldset class="field">
+              <legend class="field-label">How many puzzles?</legend>
+              <div class="cards">
+                <label class="radio card"><input type="radio" name="count" value="25" data-wizard><span><b>25</b></span></label>
+                <label class="radio card"><input type="radio" name="count" value="50" data-wizard><span><b>50</b></span></label>
+                <label class="radio card"><input type="radio" name="count" value="100" data-wizard><span><b>100</b></span></label>
+                <label class="radio card"><input type="radio" name="count" value="150" data-wizard><span><b>150</b></span></label>
+                <label class="radio card"><input type="radio" name="count" value="200" data-wizard><span><b>200</b></span></label>
+                <label class="radio card"><input type="radio" name="count" value="other" data-wizard><span><b>Other</b><small>1 to 500</small></span></label>
+              </div>
+              <p class="hint">One puzzle a page. Each puzzle has its own theme and word list.</p>
+            </fieldset>
+            <div class="field" id="wz-count-field">
+              <label for="wz-count">Number of puzzles</label>
+              <input class="input" type="number" id="wz-count" min="1" max="500" step="1" inputmode="numeric" data-wizard aria-describedby="wz-count-error">
+              <p class="error" id="wz-count-error" role="alert"></p>
             </div>
-            <p class="help" id="gridStyle-help"></p>
-          </fieldset>
-
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="largePrint" name="largePrint">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Large print</span>
-            </label>
-            <p class="help">Bigger letters and squares. Great for seniors.</p>
-          </div>
-        </section>
-
-        <!-- 3. Solutions -->
-        <section class="group">
-          <h2>3. Solutions</h2>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="includeSolutions" name="includeSolutions">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Include solutions</span>
-            </label>
-            <p class="help">Added after the last puzzle, with their own title page.</p>
-          </div>
-          <fieldset class="field" id="solutionsPerPage-field">
-            <legend>Solutions per page</legend>
-            <div class="segmented" id="solutionsPerPage">
-              <label><input type="radio" name="solutionsPerPage" value="1"><span>1</span></label>
-              <label><input type="radio" name="solutionsPerPage" value="2"><span>2</span></label>
-              <label><input type="radio" name="solutionsPerPage" value="4"><span>4</span></label>
-              <label><input type="radio" name="solutionsPerPage" value="6"><span>6</span></label>
+            <div class="field">
+              <label for="wz-topic">Topic of the book <span class="optional">(optional)</span></label>
+              <input class="input" type="text" id="wz-topic" maxlength="80" autocomplete="off" placeholder="For example: Travel, Christmas, Animals" data-wizard>
             </div>
-            <p class="help" id="solutionsPerPage-help"></p>
-          </fieldset>
-        </section>
+            <div class="field">
+              <div class="label-row"><label class="field-label" for="wz-themes">Themes, one per line <span class="optional">(optional)</span></label><span class="count-note" id="wz-themes-count"></span></div>
+              <textarea class="textarea" id="wz-themes" rows="5" placeholder="Farm Animals&#10;In the Kitchen&#10;Garden Flowers" data-wizard aria-describedby="wz-themes-help"></textarea>
+              <p class="hint" id="wz-themes-help">One theme for each puzzle. Leave it empty and the AI chat picks the themes.</p>
+              <div class="actions tight">
+                <button type="button" class="btn small" id="wz-ideas">Fill with ideas</button>
+                <button type="button" class="btn small" id="wz-theme-prompt">Copy a prompt for themes</button>
+              </div>
+            </div>
 
-        <!-- 4. Extra pages -->
-        <section class="group">
-          <h2>4. Extra pages</h2>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="titlePage" name="titlePage" aria-controls="title-fields">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Title page</span>
-            </label>
-          </div>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="copyrightPage" name="copyrightPage" aria-controls="title-fields">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Copyright page</span>
-            </label>
-          </div>
-          <div class="subfields" id="title-fields">
+            <h3 class="sub-head">Title and author</h3>
             <div class="field">
               <label for="bookTitle">Book title</label>
-              <input type="text" id="bookTitle" name="bookTitle" maxlength="80" autocomplete="off" placeholder="Word Fill-In Puzzles" aria-describedby="bookTitle-error">
+              <input class="input" type="text" id="bookTitle" maxlength="80" autocomplete="off" placeholder="Word Fill-In Puzzles" aria-describedby="bookTitle-help bookTitle-error">
+              <p class="hint" id="bookTitle-help">Also used for the name of the PDF file. Leave it empty to use the gray text.</p>
               <p class="error" id="bookTitle-error" role="alert"></p>
+            </div>
+            <div class="field stack">
+              <label class="check"><input type="checkbox" id="titlePage"><span>Title page<small>The first page, with the title and the author</small></span></label>
+              <label class="check"><input type="checkbox" id="copyrightPage"><span>Copyright page<small>The author, the year and any extra lines</small></span></label>
             </div>
             <div class="field" id="subtitle-field">
               <label for="subtitle">Subtitle <span class="optional">(optional)</span></label>
-              <input type="text" id="subtitle" name="subtitle" maxlength="120" autocomplete="off" placeholder="100 themed puzzles for adults" aria-describedby="subtitle-error">
+              <input class="input" type="text" id="subtitle" maxlength="120" autocomplete="off" placeholder="100 themed puzzles for adults" aria-describedby="subtitle-error">
               <p class="error" id="subtitle-error" role="alert"></p>
             </div>
-            <div class="field">
+            <div class="field" id="author-field">
               <label for="copyrightHolder">Author or publisher</label>
-              <input type="text" id="copyrightHolder" name="copyrightHolder" maxlength="60" autocomplete="off" placeholder="Your name" aria-describedby="copyrightHolder-error">
+              <input class="input" type="text" id="copyrightHolder" maxlength="60" autocomplete="off" placeholder="Your pen name" aria-describedby="copyrightHolder-error">
               <p class="error" id="copyrightHolder-error" role="alert"></p>
             </div>
-            <div class="copyright-only">
+            <div id="copyright-fields">
               <div class="field">
-                <label for="copyrightYear">Year</label>
-                <input type="number" id="copyrightYear" name="copyrightYear" min="1900" max="2100" step="1" inputmode="numeric" aria-describedby="copyrightYear-error">
+                <label for="copyrightYear">Copyright year</label>
+                <input class="input" type="number" id="copyrightYear" min="1900" max="2100" step="1" inputmode="numeric" aria-describedby="copyrightYear-error">
                 <p class="error" id="copyrightYear-error" role="alert"></p>
               </div>
               <div class="field">
-                <label for="copyrightNotes">Extra lines <span class="optional">(optional)</span></label>
-                <textarea id="copyrightNotes" name="copyrightNotes" rows="3" maxlength="400" placeholder="ISBN: 979-8-000000-00-0&#10;First edition" aria-describedby="copyrightNotes-help copyrightNotes-error"></textarea>
-                <p class="help" id="copyrightNotes-help">One item per line, such as an ISBN, edition or website.</p>
+                <label for="copyrightNotes">Extra copyright lines <span class="optional">(optional)</span></label>
+                <textarea class="textarea" id="copyrightNotes" rows="3" maxlength="400" placeholder="ISBN: 979-8-000000-00-0&#10;First edition" aria-describedby="copyrightNotes-help copyrightNotes-error"></textarea>
+                <p class="hint" id="copyrightNotes-help">One item per line, such as an ISBN, edition or website.</p>
                 <p class="error" id="copyrightNotes-error" role="alert"></p>
               </div>
             </div>
+            <div class="actions"><button type="button" class="btn btn-primary" data-step="2">Next: puzzles and pages &rarr;</button></div>
           </div>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="howToPlay" name="howToPlay">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">"How to Play" page</span>
-            </label>
-            <p class="help">Rules, tips and a small solved example.</p>
-          </div>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="contentsPage" name="contentsPage">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Contents page</span>
-            </label>
-            <p class="help" id="contentsPage-help">Lists every theme with its page number.</p>
-          </div>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="pageNumbers" name="pageNumbers">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Page numbers</span>
-            </label>
-          </div>
-        </section>
+        </li>
 
-        <!-- 5. Advanced -->
-        <details class="group advanced" id="advanced">
-          <summary><h2>Advanced</h2></summary>
-          <div class="field">
-            <label for="marginPreset">Margins
-              <span class="tip" tabindex="0" role="note" aria-label="Gutter: extra inside margin for the binding. KDP makes it wider as the page count grows. The app sets it for you." data-tip="Gutter: extra inside margin for the binding. KDP makes it wider as the page count grows. The app sets it for you.">?</span>
-            </label>
-            <select id="marginPreset" name="marginPreset">
-              <option value="comfortable">Comfortable (recommended)</option>
-              <option value="minimum">KDP minimum</option>
-            </select>
-            <p class="help">Comfortable adds 0.125 in to every side for a safer print.</p>
-          </div>
-          <div class="field toggle-field">
-            <label class="switch">
-              <input type="checkbox" id="bleed" name="bleed">
-              <span class="slider" aria-hidden="true"></span>
-              <span class="switch-label">Bleed
-                <span class="tip" tabindex="0" role="note" aria-label="Bleed: printing right up to the paper edge. The page gets 0.125 in wider and 0.25 in taller so the printer can trim it." data-tip="Bleed: printing right up to the paper edge. The page gets 0.125 in wider and 0.25 in taller so the printer can trim it.">?</span>
-              </span>
-            </label>
-            <p class="help">Leave off for puzzle books. Nothing here prints to the edge.</p>
-          </div>
-          <div class="field">
-            <label for="gridSize">Largest grid</label>
-            <select id="gridSize" name="gridSize">
-              <option value="auto">Auto (from difficulty and trim)</option>
-              <option value="9">9 x 9 squares</option>
-              <option value="11">11 x 11 squares</option>
-              <option value="13">13 x 13 squares</option>
-              <option value="15">15 x 15 squares</option>
-              <option value="17">17 x 17 squares</option>
-            </select>
-            <p class="help" id="gridSize-help"></p>
-          </div>
-          <div class="field">
-            <label for="titlePrefix">Puzzle label</label>
-            <input type="text" id="titlePrefix" name="titlePrefix" maxlength="24" autocomplete="off" aria-describedby="titlePrefix-help titlePrefix-error">
-            <p class="help" id="titlePrefix-help">Printed above each theme, followed by its number ("PUZZLE 12").</p>
-            <p class="error" id="titlePrefix-error" role="alert"></p>
-          </div>
-          <div class="field">
-            <label for="seed">Seed
-              <span class="tip" tabindex="0" role="note" aria-label="Seed: a code that decides the grid layouts. The same words, seed and settings always build the same book." data-tip="Seed: a code that decides the grid layouts. The same words, seed and settings always build the same book.">?</span>
-            </label>
-            <input type="text" id="seed" name="seed" maxlength="40" autocomplete="off" placeholder="Blank = random" aria-describedby="seed-help">
-            <p class="help" id="seed-help">Leave blank for brand-new layouts every time.</p>
-            <p class="help seed-used" id="seed-used" hidden></p>
-          </div>
-        </details>
-      </form>
-
-      <!-- Summary + actions: pinned to the bottom of the sidebar so they are always visible -->
-      <div class="dock">
-        <section class="summary" aria-labelledby="summary-title">
-          <h2 id="summary-title" class="visually-hidden">Summary</h2>
-          <dl class="summary-stats" aria-live="polite">
-            <div><dt>Puzzles</dt><dd id="sum-puzzles">-</dd></div>
-            <div><dt>Pages</dt><dd id="sum-pages">-</dd></div>
-            <div><dt>Gutter
-              <span class="tip tip-up" tabindex="0" role="note" aria-label="Gutter: extra inside margin for the binding, set from KDP's page-count table." data-tip="Gutter: extra inside margin for the binding, set from KDP's page-count table.">?</span>
-            </dt><dd id="sum-inside">-</dd></div>
-          </dl>
-          <h3 class="checks-title">KDP check</h3>
-          <ul class="checks" id="checks"></ul>
-          <ul class="check-problems" id="check-problems" role="alert"></ul>
-        </section>
-
-        <div class="actions">
-          <p class="notice" id="stale-notice" hidden>Settings changed. Click Generate to apply them.</p>
-          <div class="progress" id="progress" hidden>
-            <div class="progress-row">
-              <span id="progress-text">Generating 0 / 0</span>
-              <button type="button" class="btn-link" id="cancel">Cancel</button>
+        <!-- 2. Puzzles and pages -->
+        <li class="step" id="step2">
+          <button type="button" class="step-head" aria-controls="step2-body"><span class="step-num">2</span><span class="step-title">Puzzles and pages</span><span class="chip todo"></span></button>
+          <div class="step-body" id="step2-body">
+            <p class="lead">How hard the puzzles get, what goes in the book and how it is printed. Every choice already has a good default.</p>
+            <fieldset class="field">
+              <legend class="field-label">Level</legend>
+              <div class="cards">
+                <label class="radio card"><input type="radio" name="difficulty" value="easy"><span><b>Easy</b><small id="level-easy"></small></span></label>
+                <label class="radio card"><input type="radio" name="difficulty" value="medium"><span><b>Medium</b><small id="level-medium"></small></span></label>
+                <label class="radio card"><input type="radio" name="difficulty" value="hard"><span><b>Hard</b><small id="level-hard"></small></span></label>
+                <label class="radio card"><input type="radio" name="difficulty" value="mixed"><span><b>Mixed</b><small>Easy first, then medium, then hard.</small></span></label>
+              </div>
+            </fieldset>
+            <fieldset class="field">
+              <legend class="field-label">Grid style</legend>
+              <div class="cards">
+                <label class="radio card"><input type="radio" name="gridStyle" value="open"><span><b>Open</b><small>Only the letter squares are printed. Clean, classic look.</small></span></label>
+                <label class="radio card"><input type="radio" name="gridStyle" value="blocks"><span><b>Dark blocks</b><small>Unused squares are dark, like a crossword. Uses more ink.</small></span></label>
+              </div>
+            </fieldset>
+            <div class="field stack" role="group" aria-labelledby="inbook-label">
+              <div class="field-label" id="inbook-label">In the book</div>
+              <label class="check"><input type="checkbox" id="howToPlay"><span>How to Play page<small>Rules, tips and a small solved example</small></span></label>
+              <label class="check"><input type="checkbox" id="contentsPage"><span>Contents page<small id="contentsPage-help"></small></span></label>
+              <label class="check"><input type="checkbox" id="includeSolutions"><span>Solutions<small>At the back, with their own opening page</small></span></label>
+              <label class="check"><input type="checkbox" id="pageNumbers"><span>Page numbers</span></label>
             </div>
-            <div class="bar" role="progressbar" aria-labelledby="progress-text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar"><span></span></div>
-          </div>
-          <p class="error" id="action-error" role="alert"></p>
-          <div class="buttons">
-            <button type="button" class="btn btn-primary" id="generate">Generate</button>
-            <button type="button" class="btn" id="download" disabled>Download PDF</button>
-          </div>
-        </div>
-      </div>
-    </aside>
 
-    <main class="content">
-      <div class="toolbar" role="toolbar" aria-label="Preview controls">
-        <div class="tool-group">
-          <button type="button" class="icon-btn" id="prev" aria-label="Previous page" title="Previous page">&#8249;</button>
-          <label class="page-input"><span class="visually-hidden">Page</span>
-            <input type="number" id="page-input" min="1" value="1" inputmode="numeric">
-          </label>
-          <span id="page-total" class="page-total">/ 0</span>
-          <button type="button" class="icon-btn" id="next" aria-label="Next page" title="Next page">&#8250;</button>
-        </div>
-        <div class="tool-group segmented small" role="radiogroup" aria-label="Zoom">
-          <label><input type="radio" name="zoom" value="fit" checked><span>Fit</span></label>
-          <label><input type="radio" name="zoom" value="100"><span>100%</span></label>
-        </div>
-        <div class="tool-group segmented small" role="radiogroup" aria-label="View">
-          <label><input type="radio" name="view" value="single" checked><span>Single</span></label>
-          <label><input type="radio" name="view" value="spread"><span>Spread</span></label>
-        </div>
-        <label class="check-inline"><input type="checkbox" id="show-margins"> Show margins</label>
-        <p class="gen-warnings" id="gen-warnings" hidden></p>
-      </div>
-
-      <div class="stage" id="stage" tabindex="0" aria-label="Page preview. Use the left and right arrow keys to change pages.">
-        <div class="empty" id="empty">
-          <h2>Make your Word Fill-In book in 3 steps</h2>
-          <ol>
-            <li><strong>Add your words.</strong> The app writes the ChatGPT prompt for you: copy, paste, done. Or type your own lists.
-              <div><button type="button" class="btn btn-primary btn-inline" id="empty-add-words">Add words</button></div>
-            </li>
-            <li><strong>Pick your settings</strong> on the left. Every option already has a sensible default.</li>
-            <li><strong>Click Generate</strong>, check the pages here, then click <strong>Download PDF</strong> and upload it to KDP.</li>
-          </ol>
-        </div>
-        <div class="pages" id="pages" hidden></div>
-      </div>
-    </main>
-  </div>
-
-  <!-- Words dialog -->
-  <dialog class="words-dialog" id="words-dialog" aria-labelledby="wd-title">
-    <form method="dialog" class="wd-inner" id="wd-form" novalidate>
-      <header class="wd-head">
-        <div>
-          <h2 id="wd-title">Add your words</h2>
-          <p>Each puzzle is one theme with its own word list. Get the lists from ChatGPT (left), or type them yourself (right).</p>
-        </div>
-        <button type="button" class="icon-btn" id="wd-close" aria-label="Close">&times;</button>
-      </header>
-
-      <div class="wd-body">
-        <!-- A. Prompt builder -->
-        <section class="wd-col" aria-labelledby="wd-a">
-          <h3 id="wd-a"><span class="step">A</span> Get word lists from ChatGPT</h3>
-
-          <div class="wd-grid">
+            <h3 class="sub-head">Page size and print</h3>
             <div class="field">
-              <label for="wz-topic">Book topic <span class="optional">(optional)</span></label>
-              <input type="text" id="wz-topic" maxlength="80" placeholder="e.g. Travel, Christmas, Animals">
+              <label for="trim">Page size</label>
+              <select class="input" id="trim"></select>
             </div>
             <div class="field">
-              <label for="wz-audience">For</label>
-              <select id="wz-audience">
-                <option value="adults">Adults</option>
-                <option value="seniors">Seniors</option>
-                <option value="kids">Kids 8&ndash;12</option>
-                <option value="teens">Teens</option>
-                <option value="all">All ages</option>
+              <label class="check"><input type="checkbox" id="largePrint"><span>Large print<small>Bigger letters and squares. Great for seniors.</small></span></label>
+            </div>
+            <div class="field" id="solutionsPerPage-field">
+              <label for="solutionsPerPage">Solutions a page</label>
+              <select class="input" id="solutionsPerPage" aria-describedby="solutionsPerPage-help">
+                <option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option>
               </select>
+              <p class="hint" id="solutionsPerPage-help"></p>
+            </div>
+            <details class="advanced" id="advanced">
+              <summary>More options<span class="summary-note">margins, bleed, grid size, seed</span></summary>
+              <div class="field">
+                <label for="marginPreset">Margins</label>
+                <select class="input" id="marginPreset" aria-describedby="marginPreset-help">
+                  <option value="comfortable">Comfortable (recommended)</option>
+                  <option value="minimum">KDP minimum</option>
+                </select>
+                <p class="hint" id="marginPreset-help">Comfortable adds 0.125 in to every side. The inside margin (gutter) follows KDP&rsquo;s page-count table by itself.</p>
+              </div>
+              <div class="field">
+                <label for="gridSize">Largest grid</label>
+                <select class="input" id="gridSize" aria-describedby="gridSize-help">
+                  <option value="auto">Auto (from level and page size)</option>
+                  <option value="9">9 &times; 9 squares</option>
+                  <option value="11">11 &times; 11 squares</option>
+                  <option value="13">13 &times; 13 squares</option>
+                  <option value="15">15 &times; 15 squares</option>
+                  <option value="17">17 &times; 17 squares</option>
+                </select>
+                <p class="hint" id="gridSize-help"></p>
+              </div>
+              <div class="field">
+                <label for="titlePrefix">Puzzle label</label>
+                <input class="input" type="text" id="titlePrefix" maxlength="24" autocomplete="off" aria-describedby="titlePrefix-help titlePrefix-error">
+                <p class="hint" id="titlePrefix-help">Printed above each theme with its number, like &ldquo;PUZZLE 12&rdquo;.</p>
+                <p class="error" id="titlePrefix-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="seed">Seed</label>
+                <input class="input seed" type="text" id="seed" maxlength="40" autocomplete="off" placeholder="Empty = new grids every time" aria-describedby="seed-help">
+                <p class="hint" id="seed-help">The same words, settings and seed always make the same book.</p>
+                <p class="hint" id="seed-used" hidden></p>
+              </div>
+              <div class="field">
+                <label class="check"><input type="checkbox" id="bleed"><span>Bleed<small>Leave it off: nothing in this book prints to the paper edge.</small></span></label>
+              </div>
+            </details>
+            <p class="derived" id="estimate"></p>
+            <div class="actions"><button type="button" class="btn btn-primary" data-step="3">Next: add the words &rarr;</button></div>
+          </div>
+        </li>
+
+        <!-- 3. Add the words -->
+        <li class="step" id="step3">
+          <button type="button" class="step-head" aria-controls="step3-body"><span class="step-num">3</span><span class="step-title">Add the words</span><span class="chip todo"></span></button>
+          <div class="step-body" id="step3-body">
+            <p class="lead">A free AI chat writes the word lists from a ready-made prompt. Have your own words? <button type="button" class="link-btn" id="own-words">Type or paste your own lists</button>.</p>
+            <ol class="howto">
+              <li>Click <b>Copy prompt</b>.</li>
+              <li>Click <b>Open ChatGPT</b>, paste (Ctrl+V) and press Enter.</li>
+              <li>Copy the whole reply, paste it in the box below and click <b>Add to book</b>.</li>
+              <li>Do the next prompt in the <b>same chat</b>, so no theme or word repeats.</li>
+            </ol>
+            <div class="pn-head"><b>Your prompts</b><span class="chip todo" id="prompts-chip"></span></div>
+            <div class="pn-dots" id="prompt-dots" role="group" aria-label="Prompts"></div>
+            <div class="prompt-panel">
+              <div class="pn-title"><b id="prompt-title"></b><span class="chip done" id="prompt-done" hidden>Done</span></div>
+              <p class="pn-note" id="prompt-note"></p>
+              <p class="note" id="prompt-changed" hidden>The plan changed after you copied this prompt. Copy it again before you use it.</p>
+              <div class="actions tight">
+                <button type="button" class="btn btn-primary" id="copy-prompt">Copy prompt</button>
+                <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT &#8599;</a>
+              </div>
+              <p class="other-ai">Or use <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a>, <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini</a> or <a href="https://grok.com/" target="_blank" rel="noopener noreferrer">Grok</a>.</p>
+              <details class="peek" id="prompt-peek">
+                <summary>See the prompt</summary>
+                <textarea class="textarea" id="prompt-preview" readonly rows="8" aria-label="The prompt"></textarea>
+              </details>
             </div>
             <div class="field">
-              <label for="wz-language">Language</label>
-              <input type="text" id="wz-language" maxlength="30" value="English">
+              <label for="paste-input">The reply</label>
+              <textarea class="textarea paste" id="paste-input" spellcheck="false" placeholder="Paste the whole reply here"></textarea>
+              <div class="actions tight"><button type="button" class="btn btn-primary" id="add-reply">Add to book</button></div>
+              <div class="result" id="add-result" aria-live="polite"></div>
             </div>
-            <div class="field">
-              <label for="wz-count">Puzzles</label>
-              <input type="number" id="wz-count" min="1" max="500" step="1" inputmode="numeric">
+
+            <h3 class="sub-head">Your word lists</h3>
+            <p class="hint above" id="lists-summary"></p>
+            <ul class="ch-list" id="word-lists" tabindex="0" aria-label="Word lists"></ul>
+            <div id="words-notes"></div>
+            <details class="advanced" id="edit-lists">
+              <summary>Type or edit the lists</summary>
+              <div class="field">
+                <label class="sr-only" for="words-input">Word lists</label>
+                <textarea class="textarea lists" id="words-input" rows="12" spellcheck="false" aria-describedby="words-input-help" placeholder="1. Farm Animals&#10;COW, HORSE, SHEEP, GOAT, PIG, DONKEY&#10;&#10;Kitchen: spoon, fork, kettle, ladle, whisk"></textarea>
+                <p class="hint" id="words-input-help">A title line, then its words separated by commas. A plain list of words with no titles also works: the app splits it into puzzles.</p>
+                <div class="actions tight">
+                  <button type="button" class="btn small" id="lists-open">Open a file</button>
+                  <button type="button" class="btn small" id="lists-save">Save to a file</button>
+                  <button type="button" class="btn small danger-text" id="lists-clear">Clear</button>
+                  <input type="file" id="lists-file" accept=".txt,.json,.csv,text/plain,application/json" hidden>
+                </div>
+              </div>
+            </details>
+            <details class="advanced">
+              <summary>Word options<span class="summary-note">language, words per list, repeats</span></summary>
+              <div class="field">
+                <label for="wz-language">Language</label>
+                <input class="input" type="text" id="wz-language" maxlength="30" data-wizard>
+              </div>
+              <div class="field">
+                <label for="wz-wordsPer">Words per list</label>
+                <input class="input" type="number" id="wz-wordsPer" min="15" max="80" step="1" inputmode="numeric" data-wizard aria-describedby="wz-wordsPer-help wz-wordsPer-error">
+                <p class="hint" id="wz-wordsPer-help"></p>
+                <p class="error" id="wz-wordsPer-error" role="alert"></p>
+              </div>
+              <div class="field">
+                <label for="minLen">Shortest word</label>
+                <select class="input" id="minLen">
+                  <option value="2">2 letters</option>
+                  <option value="3">3 letters</option>
+                  <option value="4">4 letters</option>
+                </select>
+              </div>
+              <div class="field stack">
+                <label class="check"><input type="checkbox" id="noRepeats"><span>No word in two puzzles<small>A repeated word stays in the first list only</small></span></label>
+                <label class="check"><input type="checkbox" id="stripAccents"><span>Remove accents<small>&Eacute; is printed as E</small></span></label>
+              </div>
+            </details>
+            <div class="actions"><button type="button" class="btn btn-primary" data-step="4">Next: make and download &rarr;</button></div>
+          </div>
+        </li>
+
+        <!-- 4. Make and download -->
+        <li class="step" id="step4">
+          <button type="button" class="step-head" aria-controls="step4-body"><span class="step-num">4</span><span class="step-title">Make and download</span><span class="chip todo"></span></button>
+          <div class="step-body" id="step4-body">
+            <p class="lead">The app builds a grid from each word list and checks that it has one solution only.</p>
+            <div class="make-panel" id="make-panel">
+              <div class="pn-head"><b>Your puzzles</b><span class="chip todo" id="make-chip"></span></div>
+              <p class="hint" id="make-hint"></p>
+              <div id="progress" hidden>
+                <div class="progress" role="progressbar" aria-labelledby="progress-text" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar"><span></span></div>
+                <p class="progress-label" id="progress-text"></p>
+              </div>
+              <div class="actions tight">
+                <button type="button" class="btn btn-primary" id="generate">Make the puzzles</button>
+                <button type="button" class="btn" id="cancel" hidden>Stop</button>
+              </div>
+              <p class="error" id="action-error" role="alert"></p>
+              <div class="note" id="gen-warnings" hidden></div>
             </div>
-            <div class="field">
-              <label for="wz-wordsPer">Words per list</label>
-              <input type="number" id="wz-wordsPer" min="15" max="80" step="1" inputmode="numeric" aria-describedby="wz-wordsPer-help">
-            </div>
+            <ul class="checklist" id="checks"></ul>
+            <div class="actions"><button type="button" class="btn" id="download-step">Download book PDF</button></div>
+            <h3 class="sub-head">Upload to KDP</h3>
+            <ul class="safety">
+              <li>Ink and paper: Black &amp; white interior, white or cream paper.</li>
+              <li id="kdp-trim"></li>
+              <li>Manuscript: the book PDF. This app makes the inside of the book; the cover is a separate file.</li>
+              <li>KDP asks whether AI helped make the book. If an AI chat wrote your word lists, answer yes for the text.</li>
+            </ul>
           </div>
-          <p class="help" id="wz-wordsPer-help"></p>
-
-          <div class="field">
-            <label for="wz-themes">Themes, one per line <span class="optional" id="wz-themes-count"></span></label>
-            <textarea id="wz-themes" rows="6" placeholder="Farm Animals&#10;In the Kitchen&#10;Garden Flowers"></textarea>
-            <div class="row-buttons">
-              <button type="button" class="btn btn-small" id="wz-ideas">Fill with random ideas</button>
-              <button type="button" class="btn btn-small" id="wz-theme-prompt">Copy a theme-ideas prompt</button>
-            </div>
-            <p class="note" id="wz-themes-note">&#8595; The prompt below updates by itself as you type here (and when you change the fields above). If you already copied it, copy it again after a change.</p>
-            <p class="help">Leave it empty and ChatGPT picks the themes. You can paste ChatGPT's theme list straight in here.</p>
-          </div>
-
-          <div class="prompts-head">
-            <strong>Prompt <span class="prompts-updated" id="prompts-updated" hidden>Updated</span></strong>
-            <span class="ai-links">Open
-              <a class="btn-link" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT&nbsp;&#8599;</a>
-              <a class="btn-link" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude&nbsp;&#8599;</a>
-              <a class="btn-link" href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini&nbsp;&#8599;</a>
-              <a class="btn-link" href="https://grok.com/" target="_blank" rel="noopener noreferrer">Grok&nbsp;&#8599;</a>
-            </span>
-          </div>
-          <ol class="prompt-list" id="prompt-list"></ol>
-          <p class="help">Copy prompt 1 and paste it in a new chat (ChatGPT, Claude, Gemini or Grok). Paste the answer in the box on the right and click <strong>Add</strong>. Then copy the next prompt into the <em>same</em> chat, so no theme or word repeats, and repeat until every prompt is done. If the AI stops early, type &ldquo;continue&rdquo; and Add that part too.</p>
-          <details class="prompt-preview">
-            <summary>See the prompt</summary>
-            <pre id="prompt-preview"></pre>
-          </details>
-        </section>
-
-        <!-- B. Paste box -->
-        <section class="wd-col" aria-labelledby="wd-b">
-          <h3 id="wd-b"><span class="step">B</span> Paste each answer, then click Add</h3>
-          <div class="field paste-field">
-            <label for="paste-input" class="visually-hidden">AI answer</label>
-            <textarea id="paste-input" class="words-input paste-input" spellcheck="false" placeholder="Paste the AI's answer here, then click Add.&#10;Do the same for every prompt."></textarea>
-            <div class="add-row">
-              <button type="button" class="btn btn-primary btn-small" id="wd-add">Add</button>
-              <span class="add-progress" id="add-progress" aria-live="polite"></span>
-            </div>
-          </div>
-
-          <div class="field">
-            <label for="words-input" class="lists-label">Your word lists <span class="optional">(added answers collect here; you can also type or edit)</span></label>
-            <textarea id="words-input" class="words-input" spellcheck="false" placeholder="Answers you Add appear here.&#10;&#10;Or type your own lists: a title line, then its words separated by commas:&#10;1. Farm Animals&#10;COW, HORSE, SHEEP, GOAT, PIG, DONKEY&#10;&#10;Kitchen: spoon, fork, kettle, ladle, whisk&#10;&#10;A plain list of words with no themes also works: the app splits it into puzzles."></textarea>
-            <div class="row-buttons">
-              <button type="button" class="btn btn-small" id="wd-load">Open a file&hellip;</button>
-              <button type="button" class="btn btn-small" id="wd-save">Save words to a file</button>
-              <button type="button" class="btn btn-small" id="wd-clear">Clear</button>
-              <input type="file" id="wd-file" accept=".txt,.json,.csv,text/plain,application/json" hidden>
-            </div>
-          </div>
-
-          <div class="wd-options">
-            <label class="check-inline"><input type="checkbox" id="noRepeats"> No word in two puzzles</label>
-            <label class="check-inline"><input type="checkbox" id="stripAccents"> Remove accents (&Eacute; &rarr; E)</label>
-            <label class="check-inline">Shortest word
-              <select id="minLen">
-                <option value="2">2 letters</option>
-                <option value="3">3 letters</option>
-                <option value="4">4 letters</option>
-              </select>
-            </label>
-          </div>
-
-          <div class="wd-status" id="wd-status" aria-live="polite"></div>
-        </section>
-      </div>
-
-      <footer class="wd-foot">
-        <button type="button" class="btn" id="wd-cancel">Cancel</button>
-        <button type="button" class="btn btn-primary" id="wd-apply">Use these words</button>
-      </footer>
+        </li>
+      </ol>
     </form>
-  </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <footer class="project-bar">
+      <button type="button" class="btn-quiet" id="btnExport" title="Saves everything to a file you can open later or on another computer">Save project file</button>
+      <button type="button" class="btn-quiet" id="btnImport">Open project file</button>
+      <button type="button" class="btn-quiet danger-text" id="btnStartOver">Start over</button>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </footer>
+  </aside>
 
-  <script src="lib/jspdf.umd.min.js"></script>
-  <script src="js/fonts.js"></script>
-  <script src="js/generator.js"></script>
-  <script src="js/kdp.js"></script>
-  <script src="js/words.js"></script>
-  <script src="js/layout.js"></script>
-  <script src="js/preview.js"></script>
-  <script src="js/pdf.js"></script>
-  <script src="js/app.js"></script>
+  <main class="viewer is-empty" id="viewer" aria-label="Book preview">
+    <div class="toolbar" role="toolbar" aria-label="Preview controls">
+      <select class="needs-book" id="navSelect" aria-label="Jump to a part of the book"></select>
+      <div class="tool-group needs-book">
+        <button type="button" class="icon-btn" id="btnPrev" aria-label="Previous pages" title="Previous pages (Page Up)">&#8249;</button>
+        <span class="page-indicator" id="pageIndicator" aria-live="polite"></span>
+        <button type="button" class="icon-btn" id="btnNext" aria-label="Next pages" title="Next pages (Page Down)">&#8250;</button>
+      </div>
+      <div class="tool-group needs-book">
+        <button type="button" class="icon-btn" id="btnZoomOut" aria-label="Zoom out" title="Zoom out (-)">&minus;</button>
+        <button type="button" class="zoom-value" id="btnZoomFit" title="Fit to window">100%</button>
+        <button type="button" class="icon-btn" id="btnZoomIn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      </div>
+      <label class="toggle needs-book" title="Shows the area KDP keeps clear of the paper edge and the binding"><input type="checkbox" id="show-margins"> <span>Show margins</span></label>
+      <div class="tool-end">
+        <button type="button" class="btn btn-primary btn-download" id="download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Download book PDF</span></button>
+      </div>
+    </div>
+    <div class="stale-banner" id="stale-notice" role="status" hidden>
+      <span>These pages show the puzzles from before your last change.</span>
+      <button type="button" class="btn small" id="remake">Make the puzzles again</button>
+    </div>
+    <div class="spreads" id="spreads" tabindex="0" aria-label="Book pages, two-page spreads"></div>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="loading" id="loading">Loading&hellip;</div>
+
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="js/fonts.js"></script>
+<script src="js/ui-fonts.js"></script>
+<script src="js/generator.js"></script>
+<script src="js/kdp.js"></script>
+<script src="js/words.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/viewer.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
