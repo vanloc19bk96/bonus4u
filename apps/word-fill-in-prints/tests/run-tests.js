@@ -192,6 +192,35 @@ test('layout: every trim, both styles, large print: all KDP checks pass', () => 
   return pages + ' pages scanned';
 });
 
+test('layout: open grids have no unused square that looks like one to fill in', () => {
+  const puzzles = medium.slice(0, 10);
+  const book = Layout.build(Object.assign({}, BASE, { gridStyle: 'open', largePrint: false }), puzzles, puzzles[0]);
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  let closed = 0, pages = 0;
+  book.pages.forEach((pg, i) => {
+    if (pg.kind !== 'puzzle' && pg.kind !== 'solutions' && pg.kind !== 'howto') return;
+    const cmds = book.renderPage(i).commands, rects = cmds.filter(c => c.t === 'rect'), lines = cmds.filter(c => c.t === 'line');
+    const items = pg.kind === 'puzzle' ? [pg.item] : pg.kind === 'solutions' ? pg.items : [puzzles[0]];
+    let want = 0;
+    items.forEach(p => {
+      const L = (r, c) => r >= 0 && c >= 0 && r < p.rows && c < p.cols && p.grid[r * p.cols + c] !== '.';
+      for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) if (!L(r, c) && L(r - 1, c) && L(r + 1, c) && L(r, c - 1) && L(r, c + 1)) want++;
+    });
+    assert(rects.length === want, pg.kind + ' page ' + pg.number + ': ' + rects.length + ' dark squares, ' + want + ' expected');
+    // no letter sits on a dark square, and each one is exactly one square
+    rects.forEach(q => {
+      assert(near(q.w, q.h), 'a dark area is not one square');
+      assert(!cmds.some(c => c.t === 'text' && c.x > q.x && c.x < q.x + q.w && c.y > q.y && c.y < q.y + q.h), 'letter on a dark square');
+      assert(lines.some(l => near(l.y1, l.y2) && near(l.y1, q.y) && Math.min(l.x1, l.x2) <= q.x + 1e-6 && Math.max(l.x1, l.x2) >= q.x + q.w - 1e-6), 'dark square off the grid lines');
+    });
+    closed += want; pages++;
+  });
+  assert(closed > 0, 'the sample has no closed-in square to test');
+  const how = book.renderPage(book.pages.findIndex(p => p.kind === 'howto')).commands.map(c => c.text || '').join(' ');
+  assert(/Dark squares are not used/.test(how), 'How to Play does not explain the dark squares');
+  return closed + ' dark squares on ' + pages + ' pages';
+});
+
 test('layout: margins follow the KDP gutter table as the page count grows', () => {
   const many = [];
   for (let i = 0; i < 180; i++) many.push(Object.assign({}, medium[i % medium.length], { id: i + 1 }));

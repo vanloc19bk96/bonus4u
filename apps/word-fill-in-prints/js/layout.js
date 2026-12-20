@@ -244,6 +244,16 @@
     return mask;
   }
 
+  // An unused square with a letter square on all four sides: their edges draw a full box around
+  // it, so in the open style it would look like a square to fill in.
+  function isClosedIn(pz, r, c) {
+    return !isLetter(pz, r, c) && isLetter(pz, r - 1, c) && isLetter(pz, r + 1, c) && isLetter(pz, r, c - 1) && isLetter(pz, r, c + 1);
+  }
+  function hasDarkSquares(pz, style) {
+    for (var r = 0; r < pz.rows; r++) for (var c = 0; c < pz.cols; c++) if (style === 'blocks' ? !isLetter(pz, r, c) : isClosedIn(pz, r, c)) return true;
+    return false;
+  }
+
   // mode: 'puzzle' (starter letters only) or 'solution' (every letter).
   function drawGrid(cmds, x0, y0, cell, pz, mode, style) {
     var rows = pz.rows, cols = pz.cols;
@@ -254,6 +264,12 @@
           var s = c;
           while (c < cols && !isLetter(pz, r, c)) c++;
           cmds.push({ t: 'rect', x: x0 + s * cell, y: y0 + r * cell, w: (c - s) * cell, h: cell, fill: BLOCK_FILL });
+        }
+      }
+    } else {
+      for (var cr = 1; cr < rows - 1; cr++) {
+        for (var cl = 1; cl < cols - 1; cl++) {
+          if (isClosedIn(pz, cr, cl)) cmds.push({ t: 'rect', x: x0 + cl * cell, y: y0 + cr * cell, w: cell, h: cell, fill: BLOCK_FILL });
         }
       }
     }
@@ -499,7 +515,7 @@
     });
   }
 
-  function howToText(live, s, x, width, bodyPt) {
+  function howToText(live, s, x, width, bodyPt, dark) {
     var cmds = [], lead = bodyPt * 1.45 / 72, headPt = bodyPt + 2;
     var titlePt = Math.min(live.w < 5 ? 20 : 24, bodyPt * 2);
     var y = live.y + Text.ascent(titlePt, true);
@@ -527,6 +543,7 @@
     para('Words read from left to right, or from top to bottom.', { bullet: true });
     para('Every word in the list is used exactly once, and every row or column of two or more squares holds one word.', { bullet: true });
     para('Where two words cross, they share the same letter.', { bullet: true });
+    if (dark) para('Dark squares are not used. No letter goes there.', { bullet: true });
     para('To get you started, one or more words are already in the grid. They are crossed off in the list.', { bullet: true });
     heading('Tips');
     para('The words are grouped by length. Count the squares of a space to know which group its word comes from.', { bullet: true });
@@ -539,13 +556,13 @@
 
   // Rules and tips, then a small solved example if there is room. The text steps down in
   // size (never under 8 pt) until it fits, so short landscape trims work too.
-  function renderHowTo(cmds, live, s, example) {
+  function renderHowTo(cmds, live, s, example, dark) {
     var small = live.w < 5, big = s.largePrint;
     var width = Math.min(live.w, 5.8), x = live.x + (live.w - width) / 2;
     var bottom = live.y + live.h - footerBand(s.pageNumbers);
     var bodyPt = big ? (small ? 12 : 14) : (small ? 10 : 11.5), lay;
     for (;;) {
-      lay = howToText(live, s, x, width, bodyPt);
+      lay = howToText(live, s, x, width, bodyPt, dark);
       if (lay.y <= bottom || bodyPt <= 8) break;
       bodyPt = Math.max(8, bodyPt - 0.5);
     }
@@ -685,6 +702,7 @@
     }
 
 
+    var dark = puzzles.concat(example || []).some(function (q) { return hasDarkSquares(q, s.gridStyle); });
     var cache = {}, cacheOrder = [], CACHE_MAX = 24;
     function renderPage(idx) {
       if (cache[idx]) return cache[idx];
@@ -694,7 +712,7 @@
       if (pg.kind === 'puzzle') renderPuzzlePage(cmds, frame.content, pg, s, prefix);
       else if (pg.kind === 'solutions') renderSolutionPage(cmds, frame.content, pg, s, p, prefix);
       else if (pg.kind === 'solutionsHeader') renderSolutionsHeader(cmds, frame.content, n, prefix);
-      else if (pg.kind === 'howto') renderHowTo(cmds, frame.content, s, example);
+      else if (pg.kind === 'howto') renderHowTo(cmds, frame.content, s, example, dark);
       else if (pg.kind === 'contents') renderContents(cmds, frame.content, pg, s);
       else if (pg.kind === 'copyright') renderCopyright(cmds, frame.content, s);
       else if (pg.kind === 'title') renderTitlePage(cmds, frame.content, s);
