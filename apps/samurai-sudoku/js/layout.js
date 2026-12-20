@@ -18,15 +18,16 @@
 
   // ------------------------------------------------------------------ style constants
   var LINE = { thin: 0.75, box: 2, outline: 2.5 };
-  var DIGIT_RATIO = 0.6;       // digit size = 0.6 x cell height
-  var MIN_TWO_UP_PT = 9;       // 2 puzzles per page only if givens stay >= 9 pt
+  var DIGIT_RATIO = 0.66;      // digit size = 0.66 x cell height
+  var PAD_RATIO = 0.025, PAD_MIN = 0.1, PAD_MAX = 0.2; // space kept between content and live area (see contentBox)
   var GAP = 0.3;               // between stacked grids
   var FOOTER_PT = 9;
   var SHADE = 0.86;            // shared-box fill
   var FILLED_GRAY = 0.35;      // solution digits that were not givens
   var LEVELS = ['easy', 'medium', 'hard', 'expert'];
   var LABELS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', expert: 'Expert', mixed: 'Mixed' };
-  // Candidate [cols, rows] per solutions-per-page; the one giving the biggest grids wins.
+  // Candidate [cols, rows] per page count; the one giving the biggest grids wins.
+  var PUZZLE_ARRANGEMENTS = { 1: [[1, 1]], 2: [[1, 2], [2, 1]], 3: [[2, 2], [1, 3], [3, 1]], 4: [[2, 2], [1, 4], [4, 1]] };
   var SOLUTION_ARRANGEMENTS = { 1: [[1, 1]], 2: [[1, 2], [2, 1]], 4: [[2, 2], [1, 4], [4, 1]], 6: [[2, 3], [3, 2]] };
 
   // ------------------------------------------------------------------ text metrics
@@ -159,23 +160,39 @@
 
   function footerBand(pageNumbers) { return pageNumbers ? FOOTER_PT * 2.4 / 72 : 0; }
 
-  function headerSizes(live) {
-    var title = live.w >= 6 ? 14 : 12;
-    return { title: title, diff: title - 3, band: title * 1.9 / 72 };
+  // Breathing room: pages are laid out in a box slightly inside the live area, so nothing
+  // sits right on the safe-area line. Scales with the page: about 0.1 in (5 x 8) to 0.19 in (8.5 x 11).
+  function contentBox(live) {
+    var pad = Math.max(PAD_MIN, Math.min(PAD_MAX, PAD_RATIO * Math.min(live.w, live.h)));
+    return { x: live.x + pad, y: live.y + pad, w: live.w - 2 * pad, h: live.h - 2 * pad };
   }
 
-  // Grid slots for puzzle pages: perPage stacked vertically, each with a header band.
-  function puzzleSlots(live, perPage, pageNumbers) {
-    var hs = headerSizes(live), contentH = live.h - footerBand(pageNumbers);
-    var slotH = (contentH - GAP * (perPage - 1)) / perPage;
-    var side = Math.min(live.w, slotH - hs.band) - GRID_BLEED_IN;
-    var slots = [];
+  function headerSizes(box, cols) {
+    var title = cols > 1 ? 11 : box.w >= 5.6 ? 14 : 12;
+    return { title: title, diff: title - (cols > 1 ? 2 : 3), band: title * 1.9 / 72 };
+  }
+
+  // Grid slots for puzzle pages, each with a header band. Tries every arrangement for this
+  // perPage and keeps the one with the biggest grids. A short last row (the third puzzle of
+  // 3 per page) is centered.
+  function puzzleSlots(box, perPage, pageNumbers) {
+    var contentH = box.h - footerBand(pageNumbers), best = null;
+    PUZZLE_ARRANGEMENTS[perPage].forEach(function (arr) {
+      var cols = arr[0], rows = arr[1], hs = headerSizes(box, cols);
+      var cw = (box.w - GAP * (cols - 1)) / cols, ch = (contentH - GAP * (rows - 1)) / rows;
+      var sd = Math.min(cw, ch - hs.band) - GRID_BLEED_IN;
+      if (!best || sd > best.side + 1e-9) best = { cols: cols, rows: rows, hs: hs, cellW: cw, cellH: ch, side: sd };
+    });
+    var slots = [], side = best.side, hs = best.hs;
     for (var i = 0; i < perPage; i++) {
-      var top = live.y + i * (slotH + GAP);
+      var r = Math.floor(i / best.cols), c = i % best.cols;
+      var inRow = Math.min(best.cols, perPage - r * best.cols);
+      var rowX = box.x + (box.w - inRow * best.cellW - (inRow - 1) * GAP) / 2;
+      var left = rowX + c * (best.cellW + GAP), top = box.y + r * (best.cellH + GAP);
       var blockH = hs.band + side + GRID_BLEED_IN;
-      var blockTop = top + (slotH - blockH) / 2;
+      var blockTop = top + (best.cellH - blockH) / 2;
       slots.push({
-        gridX: live.x + (live.w - side) / 2,
+        gridX: left + (best.cellW - side) / 2,
         gridY: blockTop + hs.band + GRID_BLEED_IN / 2,
         side: side,
         headerTop: blockTop,
@@ -229,7 +246,7 @@
     var trim = KDP.trimByKey(s.trim);
     function liveFor(pageCount) {
       var m = KDP.margins(pageCount, s.bleed, s.marginPreset);
-      return pageFrame(trim, s.bleed, m, 1).live;
+      return contentBox(pageFrame(trim, s.bleed, m, 1).live);
     }
     function puzzlePt(pp, sp) {
       return digitPt(puzzleSlots(liveFor(countPages(s, n, pp, sp)), pp, s.pageNumbers)[0].side);
@@ -237,16 +254,16 @@
     function solutionPt(pp, sp) {
       return digitPt(solutionSlots(liveFor(countPages(s, n, pp, sp)), sp, s.pageNumbers)[0].side);
     }
-    var pp = s.perPage === 2 ? 2 : 1;
+    var wantedPp = PUZZLE_ARRANGEMENTS[s.perPage] ? s.perPage : 1, pp = wantedPp;
     var sp = SOLUTION_ARRANGEMENTS[s.solutionsPerPage] ? s.solutionsPerPage : 4;
     var avail = {};
     for (var iter = 0; iter < 3; iter++) {
       avail.perPage = {};
-      [1, 2].forEach(function (v) {
-        var pt = puzzlePt(v, sp), need = v === 2 ? MIN_TWO_UP_PT : KDP.MIN_FONT_PT;
+      [1, 2, 3, 4].forEach(function (v) {
+        var pt = puzzlePt(v, sp);
         avail.perPage[v] = {
-          ok: pt >= need, pt: pt,
-          reason: pt >= need ? '' : 'Digits would be ' + pt.toFixed(1) + ' pt (need ' + need + ' pt) at this trim size'
+          ok: pt >= KDP.MIN_FONT_PT, pt: pt,
+          reason: pt >= KDP.MIN_FONT_PT ? '' : 'Digits would be ' + pt.toFixed(1) + ' pt (KDP minimum is 7 pt)'
         };
       });
       avail.solutionsPerPage = {};
@@ -257,7 +274,7 @@
           reason: pt >= KDP.MIN_FONT_PT ? '' : 'Digits would be ' + pt.toFixed(1) + ' pt (KDP minimum is 7 pt)'
         };
       });
-      pp = avail.perPage[s.perPage] && avail.perPage[s.perPage].ok ? s.perPage : 1;
+      pp = [4, 3, 2, 1].filter(function (v) { return v <= wantedPp && avail.perPage[v].ok; })[0] || 1;
       var wanted = SOLUTION_ARRANGEMENTS[s.solutionsPerPage] ? s.solutionsPerPage : 4;
       sp = [6, 4, 2, 1].filter(function (v) { return v <= wanted && avail.solutionsPerPage[v].ok; })[0] || 1;
     }
@@ -303,16 +320,16 @@
       if (cache[idx]) return cache[idx];
       var pg = pages[idx];
       var frame = pageFrame(p.trim, s.bleed, p.margins, pg.number);
-      var cmds = [];
-      if (pg.kind === 'puzzles') renderPuzzlePage(cmds, frame.live, pg, s, p, prefix);
-      else if (pg.kind === 'solutions') renderSolutionPage(cmds, frame.live, pg, s, p, prefix);
-      else if (pg.kind === 'solutionsHeader') renderSolutionsHeader(cmds, frame.live, n, prefix);
-      else if (pg.kind === 'howto') renderHowTo(cmds, frame.live, s);
+      var cmds = [], box = contentBox(frame.live);
+      if (pg.kind === 'puzzles') renderPuzzlePage(cmds, box, pg, s, p, prefix);
+      else if (pg.kind === 'solutions') renderSolutionPage(cmds, box, pg, s, p, prefix);
+      else if (pg.kind === 'solutionsHeader') renderSolutionsHeader(cmds, box, n, prefix);
+      else if (pg.kind === 'howto') renderHowTo(cmds, box, s);
       else if (pg.kind === 'copyright') renderCopyright(cmds, frame.live, s);
       // Front matter: the copyright page counts as page 1 but, as in most books, shows no number.
       if (s.pageNumbers && pg.kind !== 'copyright') {
         cmds.push({
-          t: 'text', x: frame.live.x + frame.live.w / 2, y: frame.live.y + frame.live.h - Text.descent(FOOTER_PT, false),
+          t: 'text', x: box.x + box.w / 2, y: box.y + box.h - Text.descent(FOOTER_PT, false),
           text: String(pg.number), size: FOOTER_PT, bold: false, gray: 0, align: 'center'
         });
       }
@@ -342,9 +359,13 @@
     var slots = puzzleSlots(live, p.perPage, s.pageNumbers);
     pg.items.forEach(function (item, k) {
       var slot = slots[k], hs = slot.sizes;
+      var title = prefix + ' ' + item.id, label = LABELS[item.difficulty] || '', titlePt = hs.title;
+      // Long titles step down in size so they never run into the difficulty label.
+      var room = slot.side - Text.measure(label, hs.diff, false) - 0.12;
+      while (titlePt > KDP.MIN_FONT_PT && Text.measure(title, titlePt, true) > room) titlePt = Math.max(KDP.MIN_FONT_PT, titlePt - 0.5);
       var base = slot.headerTop + Text.ascent(hs.title, true);
-      cmds.push({ t: 'text', x: slot.gridX, y: base, text: prefix + ' ' + item.id, size: hs.title, bold: true, gray: 0, align: 'left' });
-      cmds.push({ t: 'text', x: slot.gridX + slot.side, y: base, text: LABELS[item.difficulty] || '', size: hs.diff, bold: false, gray: 0.25, align: 'right' });
+      cmds.push({ t: 'text', x: slot.gridX, y: base, text: title, size: titlePt, bold: true, gray: 0, align: 'left' });
+      cmds.push({ t: 'text', x: slot.gridX + slot.side, y: base, text: label, size: hs.diff, bold: false, gray: 0.25, align: 'right' });
       drawSamurai(cmds, slot.gridX, slot.gridY, slot.side, { shade: s.shadeShared, givens: item.givens, solution: null });
     });
   }
@@ -373,9 +394,11 @@
 
   // Rules text plus a small labeled diagram. Portrait: diagram under the text.
   // Landscape trims: text on the left, diagram on the right (there is no room below).
-  function renderHowTo(cmds, live, s) {
-    var small = live.w < 5, landscape = live.w > live.h * 1.15;
-    var bodyPt = small ? 10 : 11, lead = bodyPt * 1.45 / 72, headPt = small ? 12 : 13, titlePt = small ? 20 : 22;
+  // Text that would run into the page number is laid out again half a point smaller.
+  function renderHowTo(cmds, live, s, forcePt) {
+    var firstCmd = cmds.length;
+    var small = live.w < 4.7, landscape = live.w > live.h * 1.15;
+    var bodyPt = forcePt || (small ? 10 : 11), lead = bodyPt * 1.45 / 72, headPt = small ? 12 : 13, titlePt = small ? 20 : 22;
     var bottom = live.y + live.h - footerBand(s.pageNumbers);
     var colGap = 0.35;
     var width = landscape ? (live.w - colGap) * 0.6 : Math.min(live.w, 5.8);
@@ -411,6 +434,12 @@
     heading('Tip');
     para('Start in the shared boxes. They get clues from two grids, so they often fill in first. Every puzzle has exactly one solution' +
       (s.includeSolutions ? ', and the solutions are at the back of the book.' : '.'));
+
+    if (y - lead * 0.35 + Text.descent(bodyPt, false) > bottom && bodyPt > 8) {
+      cmds.length = firstCmd;
+      renderHowTo(cmds, live, s, bodyPt - 0.5);
+      return;
+    }
 
     // Labeled diagram in the remaining space.
     var captionPt = 9, captionH = captionPt * 2.2 / 72, caption = 'Shaded boxes are shared: each one is part of two grids.';
@@ -564,7 +593,8 @@
     plan: plan,
     build: build,
     validate: validate,
-    pageFrame: pageFrame
+    pageFrame: pageFrame,
+    contentBox: contentBox
   };
   SS.Text = Text;
 })();

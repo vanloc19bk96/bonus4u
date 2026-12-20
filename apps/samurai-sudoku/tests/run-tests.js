@@ -138,12 +138,12 @@ function puzzles(n) {
 ['8.5x11', '6x9', '8.27x11.69'].forEach(trim => {
   test(`layout ${trim}: every page inside live area, fonts >= 7 pt, lines >= 0.75 pt`, () => {
     let pages = 0;
-    [false, true].forEach(bleed => ['comfortable', 'minimum'].forEach(preset => [1, 2].forEach(pp => [1, 2, 4, 6].forEach(sp => {
+    [false, true].forEach(bleed => ['comfortable', 'minimum'].forEach(preset => [1, 2, 3, 4].forEach(pp => [1, 2, 4, 6].forEach(sp => {
       const s = Object.assign({}, DEFAULT_SETTINGS, { trim, bleed, marginPreset: preset, perPage: pp, solutionsPerPage: sp, count: 12 });
       const book = Layout.build(s, puzzles(12));
       const v = Layout.validate(book);
       assert(v.ok, JSON.stringify({ bleed, preset, pp, sp, minFont: v.minFont, minLine: v.minLine, outside: v.outside[0] }));
-      if (book.plan.perPage === 2) assert(book.plan.puzzleDigitPt >= 9, '2-up digits under 9 pt');
+      assert(book.plan.puzzleDigitPt >= 7, 'puzzle digits under 7 pt');
       pages += v.pagesChecked;
     }))));
     return pages + ' pages checked';
@@ -164,6 +164,56 @@ test('every trim (incl. landscape): copyright, How to Play, headers and solution
     checked += v.pagesChecked;
   }))));
   return checked + ' pages on ' + KDP.TRIMS.length + ' trims';
+});
+
+// Ink box of a command, in inches.
+function inkBox(c) {
+  if (c.t === 'rect') return [c.x, c.y, c.x + c.w, c.y + c.h];
+  if (c.t === 'line') {
+    const h = c.w / 144;
+    return [Math.min(c.x1, c.x2) - h, Math.min(c.y1, c.y2) - h, Math.max(c.x1, c.x2) + h, Math.max(c.y1, c.y2) + h];
+  }
+  const w = SS.Text.measure(c.text, c.size, c.bold);
+  const x = c.align === 'center' ? c.x - w / 2 : c.align === 'right' ? c.x - w : c.x;
+  return [x, c.y - SS.Text.ascent(c.size, c.bold), x + w, c.y + SS.Text.descent(c.size, c.bold)];
+}
+
+test('content keeps at least 0.1 in from the safe area on every trim', () => {
+  let checked = 0;
+  KDP.TRIMS.forEach(t => [false, true].forEach(bleed => [1, 2, 3, 4].forEach(perPage => {
+    const book = Layout.build(Object.assign({}, DEFAULT_SETTINGS, { trim: t.key, bleed, perPage, count: 12 }), puzzles(12));
+    book.pages.forEach((pg, i) => {
+      const page = book.renderPage(i), L = page.live;
+      page.commands.forEach(c => {
+        const b = inkBox(c), room = Math.min(b[0] - L.x, b[1] - L.y, L.x + L.w - b[2], L.y + L.h - b[3]);
+        assert(room >= 0.1 - 1e-6, t.key + ' ' + perPage + '-up ' + pg.kind + ': ' + room.toFixed(3) + ' in, ' + JSON.stringify(c));
+      });
+      checked++;
+    });
+  })));
+  return checked + ' pages';
+});
+
+test('3 and 4 puzzles per page: all puzzles printed once, nothing overlaps, long titles fit', () => {
+  [3, 4].forEach(perPage => ['8.5x11', '8.27x11.69'].forEach(trim => {
+    const s = Object.assign({}, DEFAULT_SETTINGS, { trim, perPage, count: 14, titlePrefix: 'WWWWWWWWWWWWWWWWWWWWWWWW', howToPlay: false });
+    const book = Layout.build(s, puzzles(14));
+    assert(book.plan.perPage === perPage, trim + ': fell back to ' + book.plan.perPage);
+    const puz = book.pages.filter(p => p.kind === 'puzzles');
+    assert(puz.length === Math.ceil(14 / perPage), 'puzzle pages ' + puz.length);
+    assert(puz.map(p => p.items.map(q => q.id)).flat().join() === Array.from({ length: 14 }, (_, i) => i + 1).join(), 'puzzle order');
+    const cmds = book.renderPage(0).commands;
+    // Each puzzle starts with its title and runs until the next title.
+    const blocks = [];
+    cmds.forEach(c => {
+      if (c.t === 'text' && c.text.startsWith('WWW')) blocks.push([]);
+      if (!(c.t === 'text' && c.size === Layout.FOOTER_PT && !c.bold && c.align === 'center')) blocks[blocks.length - 1].push(c);
+    });
+    assert(blocks.length === perPage, 'blocks ' + blocks.length);
+    const boxes = blocks.map(b => b.map(inkBox).reduce((p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])]));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => assert(a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1], 'puzzles overlap')));
+    blocks.forEach(b => assert(inkBox(b[0])[2] < inkBox(b[1])[0], 'title runs into the difficulty label'));
+  }));
 });
 
 test('copyright page: page 1, no page number, text fits even with long extra lines', () => {
@@ -247,11 +297,16 @@ test('page-count limits: warning under 24 pages, over 828 flagged', () => {
 
 test('options that would print digits under 7 pt are disabled', () => {
   KDP.TRIMS.forEach(t => {
-    const p = Layout.plan(Object.assign({}, DEFAULT_SETTINGS, { trim: t.key, solutionsPerPage: 6, perPage: 2 }), 50);
+    const p = Layout.plan(Object.assign({}, DEFAULT_SETTINGS, { trim: t.key, solutionsPerPage: 6, perPage: 4 }), 50);
     Object.keys(p.availability.solutionsPerPage).forEach(k => {
       const a = p.availability.solutionsPerPage[k];
       assert(a.ok === (a.pt >= 7), t.key + ' sol ' + k);
     });
+    Object.keys(p.availability.perPage).forEach(k => {
+      const a = p.availability.perPage[k];
+      assert(a.ok === (a.pt >= 7), t.key + ' puz ' + k);
+    });
+    assert(p.availability.perPage[1].ok, t.key + ' 1 per page must always work');
     assert(p.solutionDigitPt >= 7 && p.puzzleDigitPt >= 7, t.key + ' effective digits too small');
   });
 });

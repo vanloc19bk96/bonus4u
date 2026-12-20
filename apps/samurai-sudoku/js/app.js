@@ -25,6 +25,13 @@
     mixed: 'The book gets harder as it goes: Easy, then Medium, Hard and Expert.'
   };
 
+  var PER_PAGE_HELP = {
+    1: 'One large grid per page, the easiest to write in.',
+    2: 'Two grids, stacked or side by side, whichever prints larger.',
+    3: 'Two grids on top and one centered below. The squares are small.',
+    4: 'Two rows of two grids. The squares are small.'
+  };
+
   var $ = function (id) { return document.getElementById(id); };
   var form = $('settings');
 
@@ -59,7 +66,7 @@
     if (['easy', 'medium', 'hard', 'expert', 'mixed'].indexOf(out.difficulty) < 0) out.difficulty = DEFAULTS.difficulty;
     if (!(out.count >= 1 && out.count <= 500)) out.count = DEFAULTS.count;
     out.count = Math.round(out.count);
-    if ([1, 2].indexOf(out.perPage) < 0) out.perPage = 1;
+    if ([1, 2, 3, 4].indexOf(out.perPage) < 0) out.perPage = 1;
     if ([1, 2, 4, 6].indexOf(out.solutionsPerPage) < 0) out.solutionsPerPage = 4;
     if (!(out.copyrightYear >= 1900 && out.copyrightYear <= 2100)) out.copyrightYear = DEFAULTS.copyrightYear;
     return out;
@@ -222,9 +229,9 @@
         help.textContent = requested + ' ' + unit + ' is not available at this size (' + avail[requested].reason.replace(/^Digits/, 'digits') + '). Using ' + effective + '.';
         help.classList.add('warn');
       } else if (off.length) {
-        help.textContent = off.join(' and ') + ' per page: off, because ' + avail[off[0]].reason.replace(/^Digits/, 'digits') + '.';
+        help.textContent = (off.length > 1 ? off.slice(0, -1).join(', ') + ' and ' : '') + off[off.length - 1] + ' per page: off, because ' + avail[off[0]].reason.replace(/^Digits/, 'digits') + '.';
       } else {
-        help.textContent = name === 'perPage' ? 'Two per page are stacked top and bottom.' : 'Filled-in digits print in gray, givens in bold black.';
+        help.textContent = name === 'perPage' ? PER_PAGE_HELP[effective] : 'Filled-in digits print in gray, givens in bold black.';
       }
     }
     apply('perPage', plan.availability.perPage, s.perPage, plan.perPage, 'perPage-help', 'per page');
