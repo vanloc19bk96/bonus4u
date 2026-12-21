@@ -1,0 +1,96 @@
+ACROSTIC PUZZLE PRINTS
+======================
+
+Double-click index.html. It opens in your web browser (Chrome, Edge, Firefox or Safari)
+and works without the internet. Nothing to install. ChatGPT (steps 2 and 3) is the only part
+that needs the internet, and you open that yourself.
+
+The book: quote acrostics (also called anacrostics or double-crostics). Each puzzle hides a
+famous quote in a grid of numbered squares. The solver answers the clues A, B, C..., copies
+each letter into the square with its number, and the quote appears. The first letters of the
+answers spell the KEY: who said it (and sometimes the book or poem it comes from).
+
+What is in the book, in this order:
+  title page, copyright, "This book belongs to", contents, how to play with a worked example,
+  puzzle log, the puzzles (each level with its own opening page), hints in two levels (one
+  letter of every answer, then a second one), solutions (the quote, who said it, the key and
+  every answer), and a closing page.
+  "This book belongs to", contents, hints, puzzle log and difficulty stars can be switched off
+  in step 4.
+
+1. The book: how many puzzles (10 to 300), what the quotes are about (famous quotes, inspiring
+   quotes, great books and poems, American history, Bible verses from the King James Version,
+   Christmas, or your own theme), the title and your pen name.
+
+2. The quotes. Choose the level first: it sets how long the quotes are.
+     Easy: shorter quotes and everyday answer words.
+     Medium: longer quotes and a wider choice of words.
+     Hard: the longest quotes and longer answers.
+     Mixed: easy first, then harder. Under "How much of each level" you set the share of each.
+   Then fill the puzzles, two ways, and you can mix them:
+     a) Quick start: click "Fill from the library". The app has 95 famous lines from public-domain
+        books, poems, speeches and the King James Bible, each one checked to make a puzzle.
+        A big book needs more than the library has: ChatGPT writes the rest.
+     b) ChatGPT:
+        - click "Copy prompt",
+        - click "Open ChatGPT", paste (Ctrl+V) and press Enter,
+        - when it has finished, click "Copy code" on its reply,
+        - paste it into the box and click "Add to book".
+        Do the same for every prompt (25 puzzles each). Green ticks are done.
+   Click Type or Edit next to a puzzle to type a quote yourself.
+
+   Why some quotes do not fit: every letter of the key must also be a letter of the quote.
+   A quote by Mark Twain needs an M, an A twice, an R, a K, a T, a W, an I and an N somewhere in
+   it. When the name does not fit, the app tries the author's name with the work, the last name,
+   or the work alone. If none fits, the quote is marked "does not fit" with the reason; copy the
+   prompt again and ChatGPT replaces only those quotes. The prompt asks ChatGPT to check every
+   letter of the name, so most of its quotes fit the first time.
+
+   Copyright: only public-domain quotes may go in a book you sell. The prompt asks ChatGPT for
+   authors who died before 1955 and works published before 1929 (public domain in the US and in
+   Europe). A quote first written in another language (Plato, Confucius, Voltaire) is a
+   translation, and a newer translation can still be under copyright: it must come from an old
+   translation, and its translator is printed with the solution. ChatGPT can still be wrong,
+   so check each quote it chose before you publish (the library quotes are checked). The
+   checklist in step 5 reminds you, and names a translated quote that has no translator.
+
+3. Answers and clues.
+   a) Click "Make N puzzles". For every quote the app finds real words whose letters are exactly
+      the letters of the quote, every one used once, and whose first letters spell the key.
+      It checks every puzzle before it goes in the book. Then it gives the puzzles that share an
+      answer word other words, so the same answers and clues do not come back page after page.
+      100 puzzles take two or three minutes.
+      Now and then a quote leaves very few words to choose from: click the button again. After a
+      few clicks the quote prompt in step 2 asks ChatGPT for another quote for that puzzle.
+   b) Click "Copy prompt" under "Write the clues", paste it in ChatGPT, and paste its reply in
+      the box (each line WORD: clue). Click "Add clues". Each prompt has 150 words; repeat until
+      every word has its clue. The app refuses a clue that gives the answer away or is too long
+      for the page, and says which.
+   Click View next to a puzzle to read or change its clues ("New answers" gives the quote other
+   words). "Copy check prompt" sends all the clues back to ChatGPT to look for slips.
+
+4. Pages and print: page size, text size, paper, the extra pages, and the welcome and closing notes.
+   8.5 x 11 in is the best size for acrostics: the longest quotes and the biggest squares.
+   LARGE PRINT: choose "Large print (16 pt text)". Each puzzle then has two facing pages: the key
+   and a big grid on the left, the clues in 16 pt on the right. A "Notes" page is added where
+   needed so every grid starts on a left-hand page.
+
+5. Check and download: when every item is green, click "Download book PDF".
+   "Book for Canva (.pptx)" gives an editable copy of the same pages for Canva.
+   Pictures (PNG), at 300 or 150 dpi: every puzzle and solution, or every page, in one .zip.
+
+COVER: click "Book cover" at the top of the left panel. Pick one of the 12 templates and, if you
+like, other colors. Check the words, then click "Download cover PDF". The grid on the cover is
+made for the cover only, never one from your book.
+
+Upload to KDP: paperback, black & white interior, no bleed, the same trim size you picked.
+The book PDF is the manuscript; the cover PDF is "a cover you already have".
+Download the cover again whenever the page count changes (the spine width follows it).
+KDP asks about AI: the answers are made by the app's own program; if ChatGPT chose quotes or
+wrote clues, answer Yes for AI-generated text where KDP asks. Order a printed proof copy
+before you publish: it is the best check of the text sizes and the paper.
+
+The app does not keep your work in the browser: closing or reloading the tab clears it.
+Click "Save project file" to keep your work; open it later with "Open project file".
+
+If you have any questions, feel free to let me know.
